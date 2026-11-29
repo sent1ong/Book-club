@@ -19,6 +19,8 @@ export const readColumns: Record<string, string[]> = {
     "ost_youtube_url",
     "ost_title",
     "ost_artist",
+    "image_url",
+    "hide_photo",
   ],
   book_comments: [
     "id",
@@ -101,6 +103,8 @@ const writable: Record<string, string[]> = {
     "ost_youtube_url",
     "ost_title",
     "ost_artist",
+    "image_url",
+    "hide_photo",
   ],
   goals: ["group_name", "user_name", "target_count", "message"],
   bingo_states: ["group_name", "user_name", "cell_id", "checked"],
@@ -279,11 +283,12 @@ export function planQuery(body: Record<string, any>, group: string) {
             "ost_youtube_url",
             "ost_title",
             "ost_artist",
+            "image_url",
             "parent_comment_id",
           ].includes(key))
         )
           continue;
-        if (["is_favorite", "is_revisit", "checked"].includes(key)) {
+        if (["is_favorite", "is_revisit", "hide_photo", "checked"].includes(key)) {
           if (typeof value !== "boolean")
             throw new ApiError("잘못된 값입니다.");
         } else if (["book_id", "parent_comment_id"].includes(key)) {
