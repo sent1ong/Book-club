@@ -3610,8 +3610,11 @@ function BookClubContent() {
                                   loading="lazy"
                                   className="w-16 h-16 object-cover block bg-gray-100"
                                 />
-                                <span className="absolute bottom-1 right-1 bg-[#c0c0c0] win-outset text-black text-[11px] font-bold leading-none px-1 py-0.5 shadow-sm">
-                                    🔍
+                                <span
+                                   aria-hidden="true"
+                                   className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-[#c0c0c0] border border-black text-black text-[12px] font-black leading-none flex items-center justify-center shadow"
+                                  >
+                                   +
                                 </span>
                               </button>
                             )}
