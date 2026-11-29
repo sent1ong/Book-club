@@ -185,6 +185,24 @@ export async function POST(request: NextRequest) {
       }
       return ok(result.data);
     }
+    if (plan.table === "books" && plan.action === "delete") {
+      const idFilter = plan.filters.find((f: any) => f.op === "eq" && f.column === "id");
+      if (idFilter) {
+        const target = await db
+          .from("books")
+          .select("image_url")
+          .eq("group_name", group)
+          .eq("id", idFilter.value)
+          .maybeSingle();
+        const url = target.data?.image_url;
+        if (typeof url === "string" && url.includes("/storage/v1/object/public/book-photos/")) {
+          const path = url.split("/storage/v1/object/public/book-photos/")[1]?.split("?")[0];
+          if (path && path.startsWith(`${group}/`)) {
+            await db.storage.from("book-photos").remove([decodeURIComponent(path)]);
+          }
+        }
+      }
+    }
     let query: any = db.from(plan.table);
     if (plan.action === "select")
       query = query.select(
