@@ -3611,10 +3611,12 @@ function BookClubContent() {
                                   className="w-16 h-16 object-cover block bg-gray-100"
                                 />
                                 <span
-                                   aria-hidden="true"
-                                   className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-[#c0c0c0] border border-black text-black text-[12px] font-black leading-none flex items-center justify-center shadow"
-                                  >
-                                   +
+                                    aria-hidden="true"
+                                    className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-[#c0c0c0] border border-black flex items-center justify-center shadow"
+                                  >                             
+                                 <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
+                                       <path d="M4 1V7M1 4H7" stroke="#000000" strokeWidth="1.6" strokeLinecap="square" />
+                                   </svg>
                                 </span>
                               </button>
                             )}
