@@ -3538,75 +3538,97 @@ function BookClubContent() {
                             ))}
                         </div>
                       )}
-                      {book.review &&
-                        (book.review.includes("(스포일러)") &&
-                        !revealedSpoilers.includes(book.id) ? (
-                          <div
-                            onClick={() =>
-                              setRevealedSpoilers([
-                                ...revealedSpoilers,
-                                book.id,
-                              ])
-                            }
-                            className="bg-amber-50 border border-dashed border-amber-400 p-2 mt-1 rounded text-xs text-amber-800 cursor-pointer hover:bg-amber-100 flex items-center justify-between"
-                          >
-                            <span>⚠️ 스포일러가 포함된 감상평입니다.</span>
-                            <span className="text-xs underline font-bold text-amber-900 ml-2 shrink-0">
-                              보기
-                            </span>
-                          </div>
-                        ) : (
-                          <ReviewText text={book.review.replace("(스포일러)", "")} query={searchQuery} />
-                        ))}
 
-                      {/* 📷 첨부 사진 (미니 썸네일형) */}
-                      {book.image_url && (() => {
-                        const textHidden = !!book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id);
-                        const photoHidden = (!!book.review?.includes("(스포일러)") || !!book.hide_photo) && !revealedPhotos.includes(book.id) && textHidden !== false;
-                        // 스포일러 글이 가려져 있으면 사진도 같이 숨기고, 글이 열렸거나 '사진 가리기'만 체크된 경우 개별 해제 지원
-                        const isMasked =
-                          (!!book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id)) ||
-                          (!!book.hide_photo && !revealedPhotos.includes(book.id));
+                      {/* 📝 감상평 + 📷 첨부 사진 (2번: 상단 우측 플로트 통합 레이아웃) */}
+                      {(book.review || book.image_url) && (() => {
+                        const isReviewSpoiler = !!book.review?.includes("(스포일러)");
+                        const isTextMasked = isReviewSpoiler && !revealedSpoilers.includes(book.id);
+                        const isPhotoMasked =
+                          !!book.image_url &&
+                          ((isReviewSpoiler && !revealedSpoilers.includes(book.id)) ||
+                            (!!book.hide_photo && !revealedPhotos.includes(book.id)));
 
-                        if (isMasked) {
+                        // 1. 스포일러 글이 가려진 경우 (글과 사진 모두 한 번에 가림)
+                        if (isTextMasked) {
                           return (
-                            <button
-                              type="button"
+                            <div
                               onClick={() => {
-                                if (book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id)) {
-                                  setRevealedSpoilers((prev) => [...prev, book.id]);
+                                setRevealedSpoilers((prev) => [...prev, book.id]);
+                                if (book.image_url) {
+                                  setRevealedPhotos((prev) => [...prev, book.id]);
                                 }
-                                setRevealedPhotos((prev) => [...prev, book.id]);
                               }}
-                              className="w-full mt-1.5 bg-gray-100 border border-dashed border-gray-400 p-2 rounded text-xs text-gray-700 hover:bg-gray-200 flex items-center justify-between cursor-pointer"
+                              className="bg-amber-50 border border-dashed border-amber-400 p-2 mt-1 rounded text-xs text-amber-800 cursor-pointer hover:bg-amber-100 flex items-center justify-between"
                             >
-                              <span>🙈 가려진 사진이 포함되어 있습니다.</span>
-                              <span className="underline font-bold ml-2 shrink-0">보기</span>
-                            </button>
+                              <span>
+                                ⚠️ 스포일러가 포함된 감상평{book.image_url ? " 및 사진" : ""}입니다.
+                              </span>
+                              <span className="text-xs underline font-bold text-amber-900 ml-2 shrink-0">
+                                보기
+                              </span>
+                            </div>
                           );
                         }
 
+                        // 2. 사진이 없는 일반 리뷰는 기존 ReviewText 그대로 사용
+                        if (!book.image_url) {
+                          return book.review ? (
+                            <ReviewText
+                              text={book.review.replace("(스포일러)", "")}
+                              query={searchQuery}
+                            />
+                          ) : null;
+                        }
+
+                        // 3. 사진이 있는 경우: 하나의 박스 안에서 상단 우측 플로트 배치
+                        const cleanReviewText = (book.review || "").replace("(스포일러)", "").trim();
+
                         return (
-                          <div className="mt-1.5 flex items-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setViewingPhotoUrl(book.image_url!)}
-                              className="group flex items-end gap-2 text-left cursor-pointer"
-                            >
-                              <img
-                                src={book.image_url}
-                                alt=""
-                                loading="lazy"
-                                className="w-16 h-16 object-cover border border-gray-400 bg-gray-100 shrink-0"
-                              />
-                              <span className="text-[11px] text-gray-600 group-hover:underline">
-                                🔍 클릭하여 크게 보기
+                          <div className="mt-1.5 bg-[#f8f9fa] win-inset p-2 text-xs text-gray-800 leading-relaxed flow-root">
+                            {isPhotoMasked ? (
+                              <button
+                                type="button"
+                                onClick={() => setRevealedPhotos((prev) => [...prev, book.id])}
+                                className="float-right ml-2.5 mb-1 w-16 h-16 bg-[#c0c0c0] win-outset p-1 flex flex-col items-center justify-center text-center cursor-pointer active:win-inset"
+                                title="가려진 사진 보기"
+                              >
+                                <span className="text-sm leading-none">🙈</span>
+                                <span className="text-[10px] font-bold text-gray-800 mt-1 underline">
+                                  사진 보기
+                                </span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setViewingPhotoUrl(book.image_url!)}
+                                className="float-right ml-2.5 mb-1 group relative bg-[#c0c0c0] win-outset p-0.5 cursor-pointer block"
+                                title="클릭하여 크게 보기"
+                              >
+                                <img
+                                  src={book.image_url}
+                                  alt=""
+                                  loading="lazy"
+                                  className="w-16 h-16 object-cover block bg-gray-100"
+                                />
+                                <span className="absolute bottom-0.5 right-0.5 bg-black/75 text-white text-[10px] leading-none px-1 py-0.5">
+                                  🔍
+                                </span>
+                              </button>
+                            )}
+
+                            {cleanReviewText ? (
+                              <div className="break-words [overflow-wrap:anywhere] [&>div]:mt-0 [&>div]:p-0 [&>div]:bg-transparent [&>div]:border-0 [&>div]:shadow-none">
+                                <ReviewText text={cleanReviewText} query={searchQuery} />
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-gray-500">
+                                📷 사진을 클릭하면 크게 볼 수 있어요.
                               </span>
-                            </button>
+                            )}
                           </div>
                         );
                       })()}
-
+                      
                       {/* 🎵 JUKEBOX.exe — 이 작품의 OST */}
 
                       {book.ost_youtube_url && (
