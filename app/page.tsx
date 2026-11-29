@@ -74,6 +74,73 @@ interface BookReview {
   ost_youtube_url?: string | null;
   ost_title?: string | null;
   ost_artist?: string | null;
+  image_url?: string | null;
+  hide_photo?: boolean;
+}
+
+// 📷 브라우저 Canvas로 가로 최대 960px JPEG 압축 후 업로드
+async function compressAndUploadPhoto(group: string, file: File): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("사진을 읽지 못했습니다."));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new window.Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("올바른 이미지 파일이 아닙니다."));
+    el.src = dataUrl;
+  });
+
+  const maxSide = 960;
+  let { width, height } = img;
+  if (width > maxSide || height > maxSide) {
+    if (width >= height) {
+      height = Math.round((height * maxSide) / width);
+      width = maxSide;
+    } else {
+      width = Math.round((width * maxSide) / height);
+      height = maxSide;
+    }
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("이미지 처리에 실패했습니다.");
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("사진 압축에 실패했습니다."))),
+      "image/jpeg",
+      0.82,
+    );
+  });
+
+  const fd = new FormData();
+  fd.append("group", group);
+  fd.append("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
+
+  const res = await fetch("/api/bookclub/upload", { method: "POST", body: fd });
+  const json = await res.json();
+  if (!res.ok || json.error) throw new Error(json.error?.message || "사진 업로드에 실패했습니다.");
+  return json.data.url as string;
+}
+
+async function deleteUploadedPhoto(group: string, imageUrl: string) {
+  try {
+    const fd = new FormData();
+    fd.append("group", group);
+    fd.append("action", "delete");
+    fd.append("imageUrl", imageUrl);
+    await fetch("/api/bookclub/upload", { method: "POST", body: fd });
+  } catch {
+    // 정리 실패는 무시
+  }
 }
 
 // Mini dialogue uses the existing PNG; timestamps must come from persisted rows.
@@ -358,6 +425,14 @@ function BookClubContent() {
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [isRevisit, setIsRevisit] = useState(false);
+  // 📷 사진 첨부 / 사진 가리기 / 확대 뷰어 상태
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
+  const [hidePhoto, setHidePhoto] = useState(false);
+  const [revealedPhotos, setRevealedPhotos] = useState<number[]>([]);
+  const [viewingPhotoUrl, setViewingPhotoUrl] = useState<string | null>(null);
+  const photoInputRef = React.useRef<HTMLInputElement>(null);
   const [revealedSpoilers, setRevealedSpoilers] = useState<number[]>([]);
   // 📚 같은 작품 리뷰 펼쳐보기
   const [selectedGenre, setSelectedGenre] = useState("전체");
@@ -2280,7 +2355,14 @@ function BookClubContent() {
     try {
       const finalReview = serializeReview(formData.review || "", isSpoiler);
 
+      // 📷 1. 새 사진이 선택된 경우 압축 후 Storage 업로드
+      let finalImageUrl = existingPhotoUrl;
+      if (photoFile) {
+        finalImageUrl = await compressAndUploadPhoto(groupName, photoFile);
+      }
+
       if (editingId) {
+        const previousBook = reviews.find((b) => b.id === editingId);
         const { error } = await supabase
           .from("books")
           .update({
@@ -2290,15 +2372,24 @@ function BookClubContent() {
               targetMember.length > 0 ? targetMember.join(",") : null,
             is_favorite: isFavorite,
             is_revisit: isRevisit,
+            image_url: finalImageUrl || null,
+            hide_photo: finalImageUrl ? hidePhoto : false,
           })
           .eq("id", editingId);
 
         if (error) {
           alert("수정 실패: " + error.message);
         } else {
+          // 기존에 있던 사진이 교체되거나 삭제되었으면 Storage에서도 정리
+          if (previousBook?.image_url && previousBook.image_url !== finalImageUrl) {
+            void deleteUploadedPhoto(groupName, previousBook.image_url);
+          }
           playRetroDing();
           savedNotice("기록이 수정되었습니다.");
           setRevealedSpoilers((previous) =>
+            previous.filter((id) => id !== editingId),
+          );
+          setRevealedPhotos((previous) =>
             previous.filter((id) => id !== editingId),
           );
           setEditingId(null);
@@ -2348,9 +2439,15 @@ function BookClubContent() {
                 matchesReadingPlan(plan, review),
               ),
           );
-        const linkedReview = { ...formData, review: finalReview,
+        const linkedReview = {
+          ...formData,
+          review: finalReview,
           target_member: targetMember.length > 0 ? targetMember.join(",") : null,
-          is_favorite: isFavorite, is_revisit: isRevisit };
+          is_favorite: isFavorite,
+          is_revisit: isRevisit,
+          image_url: finalImageUrl || null,
+          hide_photo: finalImageUrl ? hidePhoto : false,
+        };
         const insertPayload = JSON.stringify(linkedReview);
         if (!sourcePlan && reviewInsert.current?.payload !== insertPayload) reviewInsert.current = { payload: insertPayload, id: crypto.randomUUID() };
         const { error } = sourcePlan
@@ -2364,6 +2461,8 @@ function BookClubContent() {
             group_name: groupName,
             is_favorite: isFavorite,
             is_revisit: isRevisit,
+            image_url: finalImageUrl || null,
+            hide_photo: finalImageUrl ? hidePhoto : false,
           },
         ], { submission: reviewInsert.current!.id });
 
@@ -2542,6 +2641,12 @@ function BookClubContent() {
     setIsSpoiler(false);
     setIsFavorite(false);
     setIsRevisit(false);
+    if (photoPreview && photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setExistingPhotoUrl(null);
+    setHidePhoto(false);
+    if (photoInputRef.current) photoInputRef.current.value = "";
   };
 
   const fulfillReadingPlan = (plan: ReadingPlan) => {
@@ -2554,6 +2659,12 @@ function BookClubContent() {
     }
     planOpenLock.current = true;
     setEditingId(null); setTargetMember([]); setIsSpoiler(false); setIsFavorite(false); setIsRevisit(false);
+    if (photoPreview && photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setExistingPhotoUrl(null);
+    setHidePhoto(false);
+    if (photoInputRef.current) photoInputRef.current.value = "";
     setFormData({ user_name: plan.user_name, title: plan.title, author: plan.author, genre: plan.genre,
       rating: "★★★★★", review: "", ost_youtube_url: "", ost_title: "", ost_artist: "" });
     setPlanUnconfirmed(false);
@@ -2587,6 +2698,12 @@ function BookClubContent() {
     setIsSpoiler(book.review ? book.review.includes("(스포일러)") : false);
     setIsFavorite(!!book.is_favorite);
     setIsRevisit(!!book.is_revisit);
+    if (photoPreview && photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+    setPhotoFile(null);
+    setExistingPhotoUrl(book.image_url || null);
+    setPhotoPreview(book.image_url || null);
+    setHidePhoto(!!book.hide_photo);
+    if (photoInputRef.current) photoInputRef.current.value = "";
     setOpenWindow("book-add");
   };
 
@@ -2843,7 +2960,7 @@ function BookClubContent() {
     );
   }
 
-  const bookDraft = JSON.stringify([formData, isSpoiler, isFavorite, isRevisit, targetMember]);
+  const bookDraft = JSON.stringify([formData, isSpoiler, isFavorite, isRevisit, targetMember, photoPreview, hidePhoto]);
   const planDraft = JSON.stringify([planTitle, planAuthor, planGenre, planDate]);
   const bookBaseline = React.useRef<string | null>(null), planBaseline = React.useRef<string | null>(null);
   const bookBaselineIdentity = React.useRef("");
@@ -2862,6 +2979,7 @@ function BookClubContent() {
     if (planWriteUnconfirmed) { setOpenWindow(null); return; }
     setPlanTitle(""); setPlanAuthor(""); setPlanGenre("소설"); setPlanDate(""); setOpenWindow(null);
   });
+  useWindowEscape(() => setViewingPhotoUrl(null), !!viewingPhotoUrl, 110);
   useWindowEscape(() => {
     if (openWindow === "book-add") bookClose.requestClose();
     else if (openWindow === "reading-plan") planClose.requestClose();
@@ -3440,6 +3558,54 @@ function BookClubContent() {
                         ) : (
                           <ReviewText text={book.review.replace("(스포일러)", "")} query={searchQuery} />
                         ))}
+
+                      {/* 📷 첨부 사진 (미니 썸네일형) */}
+                      {book.image_url && (() => {
+                        const textHidden = !!book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id);
+                        const photoHidden = (!!book.review?.includes("(스포일러)") || !!book.hide_photo) && !revealedPhotos.includes(book.id) && textHidden !== false;
+                        // 스포일러 글이 가려져 있으면 사진도 같이 숨기고, 글이 열렸거나 '사진 가리기'만 체크된 경우 개별 해제 지원
+                        const isMasked =
+                          (!!book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id)) ||
+                          (!!book.hide_photo && !revealedPhotos.includes(book.id));
+
+                        if (isMasked) {
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (book.review?.includes("(스포일러)") && !revealedSpoilers.includes(book.id)) {
+                                  setRevealedSpoilers((prev) => [...prev, book.id]);
+                                }
+                                setRevealedPhotos((prev) => [...prev, book.id]);
+                              }}
+                              className="w-full mt-1.5 bg-gray-100 border border-dashed border-gray-400 p-2 rounded text-xs text-gray-700 hover:bg-gray-200 flex items-center justify-between cursor-pointer"
+                            >
+                              <span>🙈 가려진 사진이 포함되어 있습니다.</span>
+                              <span className="underline font-bold ml-2 shrink-0">보기</span>
+                            </button>
+                          );
+                        }
+
+                        return (
+                          <div className="mt-1.5 flex items-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewingPhotoUrl(book.image_url!)}
+                              className="group flex items-end gap-2 text-left cursor-pointer"
+                            >
+                              <img
+                                src={book.image_url}
+                                alt=""
+                                loading="lazy"
+                                className="w-16 h-16 object-cover border border-gray-400 bg-gray-100 shrink-0"
+                              />
+                              <span className="text-[11px] text-gray-600 group-hover:underline">
+                                🔍 클릭하여 크게 보기
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })()}
 
                       {/* 🎵 JUKEBOX.exe — 이 작품의 OST */}
 
@@ -4249,6 +4415,85 @@ function BookClubContent() {
                     ))}
                 </div>
               </div>
+                {/* 📷 사진 첨부 (선택 사항 · 1장) */}
+              <div className="border-t border-gray-400 pt-2.5">
+                <div className="text-[11px] font-bold text-gray-800 mb-1">
+                  📷 사진 첨부 (선택)
+                </div>
+
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (photoPreview && photoPreview.startsWith("blob:")) {
+                      URL.revokeObjectURL(photoPreview);
+                    }
+                    setPhotoFile(file);
+                    setPhotoPreview(URL.createObjectURL(file));
+                  }}
+                />
+
+                {!photoPreview ? (
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="win-btn px-2.5 py-1 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <span>📁</span>
+                    <span>사진 선택...</span>
+                  </button>
+                ) : (
+                  <div className="win-inset bg-white p-1.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <img
+                        src={photoPreview}
+                        alt="첨부 미리보기"
+                        className="w-14 h-14 object-cover border border-gray-400 shrink-0"
+                      />
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => photoInputRef.current?.click()}
+                          className="win-btn px-2 py-0.5 text-[11px] font-bold"
+                        >
+                          사진 변경
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (photoPreview && photoPreview.startsWith("blob:")) {
+                              URL.revokeObjectURL(photoPreview);
+                            }
+                            setPhotoFile(null);
+                            setPhotoPreview(null);
+                            setExistingPhotoUrl(null);
+                            setHidePhoto(false);
+                            if (photoInputRef.current) photoInputRef.current.value = "";
+                          }}
+                          className="win-btn px-2 py-0.5 text-[11px] font-bold text-red-700"
+                        >
+                          ✕ 삭제
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-1 text-[11px] text-gray-800 cursor-pointer shrink-0 pr-1 select-none">
+                      <input
+                        type="checkbox"
+                        checked={isSpoiler || hidePhoto}
+                        disabled={isSpoiler}
+                        onChange={(e) => setHidePhoto(e.target.checked)}
+                      />
+                      <span>사진 가리기</span>
+                    </label>
+                  </div>
+                )}
+              </div>
+                
               {/* 🎵 JUKEBOX.exe — 리뷰 OST 등록 */}
               <div className="border-t border-gray-400 pt-3 space-y-2">
                 <div className="text-[11px] font-bold bc-accent">
@@ -7310,6 +7555,51 @@ function BookClubContent() {
           </div>
         </div>
       </footer>
+
+      {/* 📷 PHOTO_VIEW.exe — 첨부 사진 크게 보기 */}
+      {viewingPhotoUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="PHOTO_VIEW.exe"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-3"
+          onClick={() => setViewingPhotoUrl(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-[#c0c0c0] win-outset p-1 shadow-2xl flex flex-col max-h-[90dvh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="desktop-titlebar bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-xs font-bold">
+              <span>PHOTO_VIEW.exe</span>
+              <button
+                type="button"
+                onClick={() => setViewingPhotoUrl(null)}
+                className="win-btn text-black font-extrabold w-4 h-4 flex items-center justify-center text-[10px]"
+                aria-label="닫기"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-2 bg-black win-inset m-1 flex items-center justify-center overflow-auto min-h-0">
+              <img
+                src={viewingPhotoUrl}
+                alt=""
+                className="max-w-full max-h-[72dvh] object-contain"
+              />
+            </div>
+            <div className="flex justify-end p-1">
+              <button
+                type="button"
+                onClick={() => setViewingPhotoUrl(null)}
+                className="win-btn px-4 py-1 text-xs font-bold"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      
     </main>
     </RelatedReviewsProvider>
     </ObjectionCounts>
