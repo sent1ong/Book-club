@@ -4445,7 +4445,7 @@ function BookClubContent() {
                 {/* 📷 사진 첨부 (선택 사항 · 1장) */}
               <div className="border-t border-gray-400 pt-2.5">
                 <div className="text-[11px] font-bold text-gray-800 mb-1">
-                  📷 사진 첨부 (선택)
+                  📷 사진 첨부 (선택 사항)
                 </div>
 
                 <input
