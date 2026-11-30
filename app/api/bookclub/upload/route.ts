@@ -50,7 +50,16 @@ export async function POST(request: NextRequest) {
       throw new ApiError("사진 용량이 너무 큽니다. (최대 4MB)");
     }
 
-    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const ext =
+      file.type === "image/png"
+        ? "png"
+        : file.type === "image/webp"
+          ? "webp"
+          : file.type === "image/heic"
+            ? "heic"
+            : file.type === "image/heif"
+              ? "heif"
+              : "jpg";
     const filePath = `${safeFolder}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
     const arrayBuffer = await file.arrayBuffer();
 
