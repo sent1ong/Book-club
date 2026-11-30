@@ -78,57 +78,79 @@ interface BookReview {
   hide_photo?: boolean;
 }
 
-// 📷 모바일·PC 공용 저메모리 이미지 압축 및 업로드
+// 📷 모바일·PC 공용 저메모리 이미지 압축 및 업로드 (미지원 포맷은 원본 직접 업로드 폴백)
 async function compressAndUploadPhoto(group: string, file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
+  let uploadFile: File = file;
+
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new window.Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("사진을 불러올 수 없습니다. 다른 사진으로 시도해 주세요."));
-      el.src = objectUrl;
-    });
+    let source: CanvasImageSource;
+    let width = 0;
+    let height = 0;
+    let cleanup: (() => void) | null = null;
 
-    const maxSide = 960;
-    let { width, height } = img;
-    if (width > maxSide || height > maxSide) {
-      if (width >= height) {
-        height = Math.round((height * maxSide) / width);
-        width = maxSide;
-      } else {
-        width = Math.round((width * maxSide) / height);
-        height = maxSide;
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(file);
+      source = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+      cleanup = () => bitmap.close();
+    } else {
+      const objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("decode_failed"));
+        el.src = objectUrl;
+      });
+      source = img;
+      width = img.width;
+      height = img.height;
+      cleanup = () => URL.revokeObjectURL(objectUrl);
+    }
+
+    try {
+      const maxSide = 960;
+      if (width > maxSide || height > maxSide) {
+        if (width >= height) {
+          height = Math.round((height * maxSide) / width);
+          width = maxSide;
+        } else {
+          width = Math.round((width * maxSide) / height);
+          height = maxSide;
+        }
       }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(source, 0, 0, width, height);
+        const blob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob((b) => resolve(b), "image/jpeg", 0.8);
+        });
+        if (blob) {
+          uploadFile = new File([blob], "photo.jpg", { type: "image/jpeg" });
+        }
+      }
+    } finally {
+      cleanup?.();
     }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("이미지 처리에 실패했습니다.");
-    ctx.drawImage(img, 0, 0, width, height);
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("사진 압축에 실패했습니다."))),
-        "image/jpeg",
-        0.8,
-      );
-    });
-
-    const fd = new FormData();
-    fd.append("group", group);
-    fd.append("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
-
-    const res = await fetch("/api/bookclub/upload", { method: "POST", body: fd });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || json.error) {
-      throw new Error(json.error?.message || `사진 업로드 실패 (${res.status})`);
-    }
-    return json.data.url as string;
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+  } catch {
+    // 브라우저가 디코딩하지 못하는 포맷(HEIC 등)은 압축을 건너뛰고 원본 파일로 업로드 진행
+    uploadFile = file;
   }
+
+  const fd = new FormData();
+  fd.append("group", group);
+  fd.append("file", uploadFile);
+
+  const res = await fetch("/api/bookclub/upload", { method: "POST", body: fd });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.error) {
+    throw new Error(json.error?.message || `사진 업로드 실패 (${res.status})`);
+  }
+  return json.data.url as string;
 }
 
 async function deleteUploadedPhoto(group: string, imageUrl: string) {
