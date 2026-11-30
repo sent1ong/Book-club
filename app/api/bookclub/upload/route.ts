@@ -26,12 +26,13 @@ export async function POST(request: NextRequest) {
     const action = formData.get("action");
 
     // 1. 기존 이미지 파일 삭제 요청
+    const safeFolder = Buffer.from(verifiedGroup, "utf8").toString("hex");
     if (action === "delete") {
       const imageUrl = formData.get("imageUrl");
-      if (typeof imageUrl === "string" && imageUrl.includes(`/storage/v1/object/public/${BUCKET}/`)) {
-        const path = imageUrl.split(`/storage/v1/object/public/${BUCKET}/`)[1]?.split("?")[0];
-        if (path && path.startsWith(`${verifiedGroup}/`)) {
-          await db.storage.from(BUCKET).remove([decodeURIComponent(path)]);
+      if (typeof imageUrl === "string" && imageUrl.includes("/storage/v1/object/public/book-photos/")) {
+        const path = imageUrl.split("/storage/v1/object/public/book-photos/")[1]?.split("?")[0];
+        if (path && (path.startsWith(`${safeFolder}/`) || path.startsWith(`${verifiedGroup}/`))) {
+          await admin().storage.from("book-photos").remove([decodeURIComponent(path)]);
         }
       }
       return Response.json({ data: true, error: null });
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
     }
 
     const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const filePath = `${verifiedGroup}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
+    const filePath = `${safeFolder}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
     const arrayBuffer = await file.arrayBuffer();
 
     const { error: uploadError } = await db.storage
