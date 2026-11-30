@@ -78,57 +78,57 @@ interface BookReview {
   hide_photo?: boolean;
 }
 
-// 📷 브라우저 Canvas로 가로 최대 960px JPEG 압축 후 업로드
+// 📷 모바일·PC 공용 저메모리 이미지 압축 및 업로드
 async function compressAndUploadPhoto(group: string, file: File): Promise<string> {
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("사진을 읽지 못했습니다."));
-    reader.readAsDataURL(file);
-  });
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("사진을 불러올 수 없습니다. 다른 사진으로 시도해 주세요."));
+      el.src = objectUrl;
+    });
 
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new window.Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error("올바른 이미지 파일이 아닙니다."));
-    el.src = dataUrl;
-  });
-
-  const maxSide = 960;
-  let { width, height } = img;
-  if (width > maxSide || height > maxSide) {
-    if (width >= height) {
-      height = Math.round((height * maxSide) / width);
-      width = maxSide;
-    } else {
-      width = Math.round((width * maxSide) / height);
-      height = maxSide;
+    const maxSide = 960;
+    let { width, height } = img;
+    if (width > maxSide || height > maxSide) {
+      if (width >= height) {
+        height = Math.round((height * maxSide) / width);
+        width = maxSide;
+      } else {
+        width = Math.round((width * maxSide) / height);
+        height = maxSide;
+      }
     }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("이미지 처리에 실패했습니다.");
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("사진 압축에 실패했습니다."))),
+        "image/jpeg",
+        0.8,
+      );
+    });
+
+    const fd = new FormData();
+    fd.append("group", group);
+    fd.append("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
+
+    const res = await fetch("/api/bookclub/upload", { method: "POST", body: fd });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.error) {
+      throw new Error(json.error?.message || `사진 업로드 실패 (${res.status})`);
+    }
+    return json.data.url as string;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("이미지 처리에 실패했습니다.");
-  ctx.drawImage(img, 0, 0, width, height);
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("사진 압축에 실패했습니다."))),
-      "image/jpeg",
-      0.82,
-    );
-  });
-
-  const fd = new FormData();
-  fd.append("group", group);
-  fd.append("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
-
-  const res = await fetch("/api/bookclub/upload", { method: "POST", body: fd });
-  const json = await res.json();
-  if (!res.ok || json.error) throw new Error(json.error?.message || "사진 업로드에 실패했습니다.");
-  return json.data.url as string;
 }
 
 async function deleteUploadedPhoto(group: string, imageUrl: string) {
@@ -2501,9 +2501,11 @@ function BookClubContent() {
           setMailReload((value) => value + 1);
         }
       }
-    } catch {
+      } catch (err) {
       alert(
-        "저장 결과를 확인하지 못했습니다. 목록을 확인한 뒤 다시 시도해 주세요.",
+        err instanceof Error && err.message
+          ? err.message
+          : "저장 결과를 확인하지 못했습니다. 목록을 확인한 뒤 다시 시도해 주세요.",
       );
     } finally {
       submitBusy.current = false;
