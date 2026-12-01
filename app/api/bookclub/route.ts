@@ -10,7 +10,11 @@ import {
 import { planQuery, positiveId, text } from "../../security/query-policy";
 import { isRegisteredGroup } from "../../security/groups";
 import { readCareTimes } from "../../pets/careTimes.server";
-import { sendNewReviewPush } from "../../security/push";
+import {
+  sendNewCommentPush,
+  sendNewDisputePush,
+  sendNewReviewPush,
+} from "../../security/push";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -169,8 +173,23 @@ export async function POST(request: NextRequest) {
         throw new ApiError(
           "댓글을 저장하지 못했습니다. 모임과 답글 대상을 확인해 주세요.",
         );
+
+      const bookInfo = await db
+        .from("books")
+        .select("title")
+        .eq("group_name", group)
+        .eq("id", row.book_id)
+        .maybeSingle();
+
+      await sendNewCommentPush(group, {
+        bookTitle: bookInfo.data?.title,
+        userName: row.user_name,
+        content: row.content,
+        isReply: Boolean(row.parent_comment_id),
+      });
       return ok(null);
     }
+    
     if (body.submission !== undefined) {
       if (plan.action !== "insert" || !["books", "reading_plans"].includes(plan.table) || plan.rows.length !== 1 || typeof body.submission !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.submission)) throw new ApiError("등록 요청 번호를 확인해 주세요.");
       const { group_name: ignored, ...payload } = plan.rows[0];
@@ -241,11 +260,33 @@ export async function POST(request: NextRequest) {
         "데이터를 처리하지 못했습니다. 입력 내용을 확인해 주세요.",
         400,
       );
-    if (plan.table === "books" && plan.action === "insert" && plan.rows[0]) {
+if (plan.table === "books" && plan.action === "insert" && plan.rows[0]) {
       await sendNewReviewPush(group, {
         title: plan.rows[0].title,
         author: plan.rows[0].author,
         userName: plan.rows[0].user_name,
+      });
+    }
+    if (
+      ["book_disputes", "disputes"].includes(plan.table) &&
+      plan.action === "insert" &&
+      plan.rows[0]
+    ) {
+      const row = plan.rows[0];
+      let bookTitle = row.title || row.book_title || null;
+      if (!bookTitle && row.book_id) {
+        const bookInfo = await db
+          .from("books")
+          .select("title")
+          .eq("group_name", group)
+          .eq("id", row.book_id)
+          .maybeSingle();
+        bookTitle = bookInfo.data?.title ?? null;
+      }
+      await sendNewDisputePush(group, {
+        bookTitle,
+        userName: row.user_name || row.challenger_name || row.author_name,
+        reason: row.reason || row.content || row.claim,
       });
     }
     return ok(result.data, plan.count ? result.count : undefined);
@@ -253,3 +294,4 @@ export async function POST(request: NextRequest) {
     return fail(error);
   }
 }
+  
