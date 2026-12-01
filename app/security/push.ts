@@ -15,14 +15,9 @@ function ensureVapid() {
   return true;
 }
 
-export async function sendNewReviewPush(
+async function sendGroupPush(
   group: string,
-  info: {
-    title: string;
-    author?: string | null;
-    userName?: string | null;
-    excludeEndpoint?: string | null;
-  },
+  message: { title: string; body: string; excludeEndpoint?: string | null },
 ) {
   try {
     if (!ensureVapid()) return;
@@ -34,20 +29,15 @@ export async function sendNewReviewPush(
 
     if (error || !rows?.length) return;
 
-    const targets = info.excludeEndpoint
-      ? rows.filter((row) => row.endpoint !== info.excludeEndpoint)
+    const targets = message.excludeEndpoint
+      ? rows.filter((row) => row.endpoint !== message.excludeEndpoint)
       : rows;
 
     if (!targets.length) return;
 
-    const who = info.userName?.trim() || "모임원";
-    const book = info.author?.trim()
-      ? `『${info.title}』 (${info.author})`
-      : `『${info.title}』`;
-
     const payload = JSON.stringify({
-      title: `📚 ${who}님의 새 리뷰`,
-      body: `${book} 리뷰가 등록됐어요!`,
+      title: message.title,
+      body: message.body,
       url: "/?" + new URLSearchParams({ group }).toString(),
     });
 
@@ -79,6 +69,64 @@ export async function sendNewReviewPush(
         .in("id", expiredIds);
     }
   } catch {
-    // 푸시 전송 실패가 리뷰 저장 자체를 막지 않도록 무시합니다.
+    // 푸시 전송 실패가 글/댓글 저장 자체를 막지 않도록 무시합니다.
   }
+}
+
+export async function sendNewReviewPush(
+  group: string,
+  info: {
+    title: string;
+    author?: string | null;
+    userName?: string | null;
+    excludeEndpoint?: string | null;
+  },
+) {
+  const who = info.userName?.trim() || "모임원";
+  const book = info.author?.trim()
+    ? `『${info.title}』 (${info.author})`
+    : `『${info.title}』`;
+
+  await sendGroupPush(group, {
+    title: `📚 ${who}님의 새 리뷰`,
+    body: `${book} 리뷰가 등록됐어요!`,
+    excludeEndpoint: info.excludeEndpoint,
+  });
+}
+
+export async function sendNewCommentPush(
+  group: string,
+  info: {
+    bookTitle?: string | null;
+    userName?: string | null;
+    content?: string | null;
+    isReply?: boolean;
+  },
+) {
+  const who = info.userName?.trim() || "모임원";
+  const book = info.bookTitle?.trim() ? `『${info.bookTitle}』` : "리뷰";
+  const preview = (info.content || "").trim().slice(0, 40);
+
+  await sendGroupPush(group, {
+    title: info.isReply ? `↪️ ${who}님의 새 답글` : `💬 ${who}님의 새 댓글`,
+    body: preview ? `${book} - "${preview}"` : `${book}에 새 댓글이 달렸어요!`,
+  });
+}
+
+export async function sendNewDisputePush(
+  group: string,
+  info: {
+    bookTitle?: string | null;
+    userName?: string | null;
+    reason?: string | null;
+  },
+) {
+  const who = info.userName?.trim() || "모임원";
+  const book = info.bookTitle?.trim() ? `『${info.bookTitle}』` : "도서";
+  const preview = (info.reason || "").trim().slice(0, 40);
+
+  await sendGroupPush(group, {
+    title: `⚖️ ${who}님의 새 이의제기`,
+    body: preview ? `${book} - "${preview}"` : `${book}에 이의제기가 등록됐어요!`,
+  });
 }
