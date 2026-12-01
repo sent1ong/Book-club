@@ -210,8 +210,7 @@ export default function PushToggle({
       setBusy(false);
     }
   };
-
-  if (variant === "menu") {
+if (variant === "menu") {
     return (
       <button
         type="button"
@@ -239,20 +238,5 @@ export default function PushToggle({
       {busy ? "처리 중..." : subscribed ? "🔔 푸시 알림 끄기" : "🔕 알림 켜기"}
     </button>
   );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={() => void handleToggle()}
-      disabled={busy}
-      className="win-btn px-2 py-1 text-xs font-bold"
-    >
-      {busy
-        ? "처리 중..."
-        : subscribed
-          ? "🔔 폰 알림 끄기"
-          : "🔕 폰 알림 켜기"}
-    </button>
-  );
 }
+
