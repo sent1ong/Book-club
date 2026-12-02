@@ -36,11 +36,18 @@ export const PET_COLOR_ORDER = [
   "sky",
   "butter",
 ] as const;
+
+const SPECIES_CYCLE_COUNT = 6;
+
 function getPetColorFilter(pet: PetGeneration): string {
   const generation = pet.generation_number;
+  const cycleIndex =
+    Number.isInteger(generation) && generation > 0
+      ? Math.floor((generation - 1) / SPECIES_CYCLE_COUNT)
+      : 0;
   const variant =
     Number.isInteger(generation) && generation > 0
-      ? PET_COLOR_ORDER[(generation - 1) % PET_COLOR_ORDER.length]
+      ? PET_COLOR_ORDER[cycleIndex % PET_COLOR_ORDER.length]
       : pet.color_variant || "original";
   return PET_COLOR_FILTERS[variant] || "none";
 }
