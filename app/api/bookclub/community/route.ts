@@ -61,7 +61,6 @@ export async function POST(request: NextRequest) {
         p_limit: 200,
         p_year: body.year ?? null,
       });
-    }
     } else if (body.action === "shelf-save") {
       if (!id(body.book) || !text(body.member, 120) || !text(body.reason, 200) || typeof body.submission !== "string" || !uuid.test(body.submission) || !(body.version === null || id(body.version))) throw new ApiError("선정 도서와 이유(1~200자)를 확인해 주세요.");
       await rateLimit(request, group, "shelf-save", 20);
