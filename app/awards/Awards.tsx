@@ -7,7 +7,7 @@ import { useWindowEscape } from "../ui/windowEscape";
 import { autoModal } from "../community/autoModal";
 
 export type Award = { id: string; recipient: string; giver: string; title: string; reason: string; given_at: string };
-type Snapshot = { group_name: string; operating_year: number; server_now: string; can_issue: boolean;
+type Snapshot = { group_name: string; operating_year: number; current_year?: number; available_years?: number[]; server_now: string; can_issue: boolean;
   ceremony_available: boolean; auto_ceremony_day: boolean; members: string[]; awards: Award[]; total_count: number; before_id: string };
 const length = (s: string) => Array.from(s.trim()).length;
 async function request(group: string, body: object, signal?: AbortSignal) {
@@ -17,11 +17,11 @@ async function request(group: string, body: object, signal?: AbortSignal) {
   if (!response.ok || result.error) throw new Error(result.error?.message || "상장을 불러오지 못했어요.");
   return result.data;
 }
-export async function readAwards(group: string, signal?: AbortSignal): Promise<Snapshot> {
-  const first: Snapshot = await request(group, { action: "read", offset: 0 }, signal);
+export async function readAwards(group: string, signal?: AbortSignal, year?: number): Promise<Snapshot> {
+  const first: Snapshot = await request(group, { action: "read", offset: 0, year }, signal);
   const rows = [...first.awards];
   while (rows.length < first.total_count) {
-    const page: Snapshot = await request(group, { action: "read", offset: rows.length, before: first.before_id }, signal);
+    const page: Snapshot = await request(group, { action: "read", offset: rows.length, before: first.before_id, year }, signal);
     if (!page.awards.length || page.before_id !== first.before_id) throw new Error("목록을 모두 불러오지 못했어요. 다시 시도해 주세요.");
     rows.push(...page.awards);
   }
@@ -68,9 +68,10 @@ function Schedule({ data }: { data: Snapshot }) {
   return <p className="leading-relaxed text-[#000080]">{data.can_issue ? <>🏆 연말 상장 수여 기간이에요!<br />12월 30일까지 모임원에게 특별한 상을 선물해 보세요. ♡</> : data.auto_ceremony_day ? <>🎉 오늘은 BOOK CLUB 98 연말 시상식 날이에요!<br />상장 수여는 마감되었어요.</> : <>🏆 상장은 {data.operating_year}년 12월 1일~30일에만 수여할 수 있어요.<br />받은 상장은 언제든 다시 볼 수 있답니다. ♡</>}</p>;
 }
 
-export function AwardsHub({ group, member, author, ready, blocked, onReview, records }: { group: string; member: string; author: string; ready: boolean; blocked: boolean; onReview?: (id: string) => void; records?: () => import("../reviews/reviewRelations").YearSummary | null }) {
+export function AwardsHub({ group, member, author, ready, blocked, onReview, records }: { group: string; member: string; author: string; ready: boolean; blocked: boolean; onReview?: (id: string) => void; records?: (year?: number) => import("../reviews/reviewRelations").YearSummary | null }) {
   const [meta, setMeta] = useState<Snapshot | null>(null);
   const [data, setData] = useState<Snapshot | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined);
   const autoToken = useRef({});
   const [ceremonyTab, setCeremonyTab] = useState<"awards" | "shelf">("awards");
   useEffect(() => () => autoModal.release(autoToken.current), []);
@@ -109,8 +110,8 @@ export function AwardsHub({ group, member, author, ready, blocked, onReview, rec
         const next: Snapshot = await request(group, { action: "read", offset: 0 }, abort.signal);
         if (!abort.signal.aborted) {
           setMeta(next);
-          setData(current => current ? { ...current, server_now: next.server_now, can_issue: next.can_issue,
-            auto_ceremony_day: next.auto_ceremony_day, ceremony_available: next.ceremony_available, members: next.members } : current);
+          setData(current => current && current.operating_year === next.operating_year ? { ...current, server_now: next.server_now, can_issue: next.can_issue,
+            auto_ceremony_day: next.auto_ceremony_day, ceremony_available: next.ceremony_available, members: next.members, available_years: next.available_years } : current);
         }
       } catch { /* Retry on the next interval/focus; never mark a failed read as seen. */ }
       finally { running = false; }
@@ -133,21 +134,32 @@ export function AwardsHub({ group, member, author, ready, blocked, onReview, rec
     void readAwards(group, abort.signal).then(next => {
       if (abort.signal.aborted || !canAuto() || !next.auto_ceremony_day || !next.total_count || seen(next.operating_year)) return;
       if (!autoModal.claim(autoToken.current)) return;
-      setCeremonyTab("awards"); setData(next); setMeta(next); setAutomatic(true); setMode("ceremony");
+      setSelectedYear(next.operating_year); setCeremonyTab("awards"); setData(next); setMeta(next); setAutomatic(true); setMode("ceremony");
     }).catch(() => {}).finally(() => { locked.current = false; });
   }, [meta, tick, blocked, ready, mode, group]);
   const close = () => { if (!locked.current) { autoModal.release(autoToken.current); setMode(null); setError(""); setNotice(""); setAutomatic(false); } };
-  const load = async () => {
+  const load = async (yearToLoad?: number) => {
     setBusy(true); setError("");
-    try { const next = await readAwards(group); setData(next); setMeta(next); }
+    try {
+      const next = await readAwards(group, undefined, yearToLoad);
+      setData(next);
+      if (yearToLoad === undefined || yearToLoad === next.current_year) setMeta(next);
+    }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
   const open = (next: "member" | "ceremony") => {
     if (locked.current) return;
-    setCeremonyTab("awards"); setAutomatic(false); setRecipient(member); setStage("list"); setIndex(0); setNotice(""); setData(null); setMode(next); void load();
+    setSelectedYear(undefined); setCeremonyTab("awards"); setAutomatic(false); setRecipient(member); setStage("list"); setIndex(0); setNotice(""); setData(null); setMode(next); void load(undefined);
   };
-  const totals = React.useMemo(() => mode === "ceremony" ? records?.() : null, [mode, records]);
+  const switchYear = (y: number) => {
+    if (locked.current || busy) return;
+    setSelectedYear(y); setStage("list"); setIndex(0); setNotice("");
+    void load(y);
+  };
+  const years = data?.available_years?.length ? data.available_years : meta?.available_years?.length ? meta.available_years : [data?.operating_year ?? 2026];
+  const hasPastArchive = years.some(y => y < (meta?.current_year ?? meta?.operating_year ?? 2026));
+  const totals = React.useMemo(() => mode === "ceremony" && data ? records?.(data.operating_year) : null, [mode, data, records]);
   const rows = data?.awards.filter(row => row.recipient === recipient) ?? [];
   const self = giver === recipient;
   const valid = !!data?.can_issue && data.members.includes(giver) && data.members.includes(recipient) && !self && length(title) > 0 && length(title) <= 30 && length(reason) > 0 && length(reason) <= 150;
@@ -160,28 +172,36 @@ export function AwardsHub({ group, member, author, ready, blocked, onReview, rec
       if (submission.current?.payload !== payload) submission.current = { payload, id: crypto.randomUUID() };
       await request(group, { action: "give", recipient, giver, title: title.trim(), reason: reason.trim(), submission: submission.current.id });
       setStage("list"); setNotice("상장을 수여했어요! ♡"); setIndex(0);
-      await load();
+      await load(selectedYear);
     } catch (e) { setError((e as Error).message); }
     finally { locked.current = false; setBusy(false); }
   };
   return <>
     <div className="contents">
       {member !== "전체" && <button type="button" className="win-btn px-2 py-0.5 text-xs font-bold whitespace-nowrap shrink-0" onClick={() => open("member")}>🏆 {member}의 상장</button>}
-      {meta?.ceremony_available && <button type="button" className="win-btn px-2 py-0.5 text-xs font-bold whitespace-nowrap shrink-0" onClick={() => open("ceremony")}>🏆 연말 시상식 보기</button>}
+      {(meta?.ceremony_available || hasPastArchive) && <button type="button" className="win-btn px-2 py-0.5 text-xs font-bold whitespace-nowrap shrink-0" onClick={() => open("ceremony")}>🏆 연말 시상식 보기</button>}
     </div>
     {mode && <AwardsWindow title={mode === "ceremony" ? "🏆 YEAR_END_AWARDS.exe" : `🏆 AWARDS_98.exe — ${recipient}의 상장`} close={close}
       onShown={automatic && data ? () => {
         automaticInTab.current = true;
         try { localStorage.setItem(`awards_year_end_seen:${group}:${data.operating_year}`, "1"); } catch { /* This tab still remembers the display. */ }
       } : undefined}>
+      {years.length > 1 && <div role="tablist" aria-label="상장 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
+        {years.map(y => {
+          const active = (selectedYear ?? data?.operating_year ?? meta?.operating_year) === y;
+          return <button key={y} type="button" role="tab" aria-selected={active} disabled={busy}
+            className={`win-btn px-2 py-1 text-xs ${active ? "bg-[#000080] text-white font-bold" : ""}`}
+            onClick={() => switchYear(y)}>{y}년</button>;
+        })}
+      </div>}
       {busy && <p role="status">상장을 불러오는 중이에요…</p>}
-      {error && <div role="alert" className="text-red-800">{error} <button className="win-btn px-2" onClick={() => void load()} disabled={busy}>다시 불러오기</button></div>}
+      {error && <div role="alert" className="text-red-800">{error} <button className="win-btn px-2" onClick={() => void load(selectedYear)} disabled={busy}>다시 불러오기</button></div>}
       {notice && <p role="status">{notice}</p>}
       {data && <>
         {mode === "ceremony" ? <>
           <h2 className="text-center text-lg font-bold">🏆 {data.operating_year} 연말 시상식 🏆</h2>
           <div role="tablist" aria-label="연말 결과" className="flex gap-2"><button type="button" role="tab" aria-selected={ceremonyTab === "awards"} className="win-btn px-3 py-2" onClick={() => setCeremonyTab("awards")}>🏆 받은 상장</button><button type="button" role="tab" aria-selected={ceremonyTab === "shelf"} className="win-btn px-3 py-2" onClick={() => setCeremonyTab("shelf")}>📚 공동책장</button></div>
-          {totals && <section className="win-inset bg-[#fffbea] p-2 text-center" aria-label="우리의 숫자들"><h3 className="font-bold mb-2">✦ {data.operating_year} 우리 모임의 기록 ✦</h3><div className="grid grid-cols-3 gap-1">{[[totals.reviews,"남긴 리뷰"],[totals.works,"기록한 작품"],[totals.shared,"함께 리뷰한 작품"]].map(([value,label]) => <p key={label}><b className="block text-lg">{value}</b><span className="text-[11px]">{label}</span></p>)}</div>{totals.genres && <p className="mt-2 text-xs">📊 올해 가장 많이 기록한 장르: {totals.genres.names.join(" · ")} ({totals.genres.count}건)</p>}{totals.divided && <p className="mt-1 text-xs">⚡ 올해 가장 의견이 갈린 작품: <button type="button" className="underline" onClick={() => { if (!locked.current) { close(); onReview?.(String(totals.divided!.id)); } }}>{totals.divided.title}</button> (차이 {totals.divided.gap.toFixed(1)}점)</p>}</section>}
+          {totals && <section className="win-inset bg-[#fffbea] p-2 text-center" aria-label="우리의 숫자들"><h3 className="font-bold mb-2">✦ {data.operating_year} 우리 모임의 기록 ✦</h3><div className="grid grid-cols-3 gap-1">{[[totals.reviews,"남긴 리뷰"],[totals.works,"기록한 작품"],[totals.shared,"함께 리뷰한 작품"]].map(([value,label]) => <p key={label}><b className="block text-lg">{value}</b><span className="text-[11px]">{label}</span></p>)}</div>{totals.genres && <p className="mt-2 text-xs">📊 해당 연도 가장 많이 기록한 장르: {totals.genres.names.join(" · ")} ({totals.genres.count}건)</p>}{totals.divided && <p className="mt-1 text-xs">⚡ 해당 연도 가장 의견이 갈린 작품: <button type="button" className="underline" onClick={() => { if (!locked.current) { close(); onReview?.(String(totals.divided!.id)); } }}>{totals.divided.title}</button> (차이 {totals.divided.gap.toFixed(1)}점)</p>}</section>}
           {ceremonyTab === "shelf" ? <FinalShelf group={group} year={data.operating_year} onReview={id => { if (!locked.current) { close(); onReview?.(id); } }} /> : <>
           <p className="text-center">BOOK CLUB 98 · 총 {data.total_count}장 · 수상자 {new Set(data.awards.map(row => row.recipient)).size}명</p>
           {!data.total_count && <p>아직 수여된 상장이 없어요.</p>}
