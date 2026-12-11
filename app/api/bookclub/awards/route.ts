@@ -11,11 +11,18 @@ export async function POST(request: NextRequest) {
     const [room] = await Promise.all([authorize(request, body.group), rateLimit(request, body.group, "awards", 120)]);
     const group = room.group_name;
     let result;
-    if (body.action === "read") {
+if (body.action === "read") {
       if (!Number.isSafeInteger(body.offset) || body.offset < 0 ||
-        !(body.before === undefined || (typeof body.before === "string" && /^\d{1,19}$/.test(body.before)))) throw new ApiError("조회 범위를 확인해 주세요.");
-      result = await admin().rpc("bc_awards_read", { p_group: group, p_offset: body.offset, p_limit: 200,
-        p_before_id: body.before ?? null });
+        !(body.before === undefined || (typeof body.before === "string" && /^\d{1,19}$/.test(body.before))) ||
+        !(body.year === undefined || (Number.isSafeInteger(body.year) && body.year >= 2020 && body.year <= 2100)))
+        throw new ApiError("조회 범위를 확인해 주세요.");
+      result = await admin().rpc("bc_awards_read", {
+        p_group: group,
+        p_offset: body.offset,
+        p_limit: 200,
+        p_before_id: body.before ?? null,
+        p_year: body.year ?? null,
+      });
     } else if (body.action === "give") {
       await rateLimit(request, group, "awards-give", 20);
       for (const [key, max] of [["recipient", 120], ["giver", 120], ["title", 30], ["reason", 150]] as const) {
