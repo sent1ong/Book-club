@@ -32,8 +32,8 @@ export const readColumns: Record<string, string[]> = {
     "parent_comment_id",
     "is_deleted",
   ],
-  goals: ["id", "group_name", "user_name", "target_count", "message"],
-  bingo_states: ["group_name", "user_name", "cell_id", "checked"],
+  goals: ["id", "group_name", "year", "user_name", "target_count", "message"],
+  bingo_states: ["group_name", "year", "user_name", "cell_id", "checked"],
   reading_plans: [
     "id",
     "group_name",
@@ -106,8 +106,8 @@ const writable: Record<string, string[]> = {
     "image_url",
     "hide_photo",
   ],
-  goals: ["group_name", "user_name", "target_count", "message"],
-  bingo_states: ["group_name", "user_name", "cell_id", "checked"],
+  goals: ["group_name", "year", "user_name", "target_count", "message"],
+  bingo_states: ["group_name", "year", "user_name", "cell_id", "checked"],
   reading_plans: [
     "group_name",
     "user_name",
@@ -300,13 +300,20 @@ export function planQuery(body: Record<string, any>, group: string) {
             (value as number) > 9
           )
             throw new ApiError("빙고 칸을 확인해 주세요.");
-        } else if (key === "target_count") {
+          } else if (key === "target_count") {
           if (
             !Number.isInteger(value) ||
             (value as number) < 1 ||
             (value as number) > 100000
           )
             throw new ApiError("목표 권수를 확인해 주세요.");
+        } else if (key === "year") {
+          if (
+            !Number.isInteger(value) ||
+            (value as number) < 2020 ||
+            (value as number) > 2100
+          )
+            throw new ApiError("연도를 확인해 주세요.");
         } else
           text(
             value,
@@ -341,8 +348,9 @@ export function planQuery(body: Record<string, any>, group: string) {
     }
   }
   const conflicts: Record<string, string> = {
-    goals: "group_name,user_name",
-    bingo_states: "group_name,user_name,cell_id",
+  goals: "group_name,year,user_name",
+  bingo_states: "group_name,year,user_name,cell_id",
+  };
   };
   if (action === "upsert" && body.conflict !== conflicts[table])
     throw new ApiError("잘못된 저장 방식입니다.");
