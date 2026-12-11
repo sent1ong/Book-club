@@ -32,7 +32,7 @@ import AccessGate from "./security/AccessGate";
 import { isRegisteredGroup } from "./security/groups";
 import { StartMenuBand } from "./desktop/StartMenuBand";
 import { usePetSnacks } from "./pets/snack";
-import { useExplorerTitle } from "./explorerTitle";
+import { useExplorerTitle, formatDisplayGroupName } from "./explorerTitle";
 import { usePetFarewells } from "./pets/farewell";
 import { DesktopThemeWindow } from "./desktop/DesktopTheme";
 import { usePetPersonalities } from "./pets/personality";
@@ -218,6 +218,7 @@ interface UserGoal {
   id?: number;
   group_name: string;
   user_name: string;
+  year?: number;
   target_count: number;
   message: string;
 }
@@ -423,6 +424,27 @@ function BookClubContent() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState<string>("전체");
+  const currentYear = React.useMemo(
+  () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date())),
+  [],
+  );
+  const [selectedYear, setSelectedYear] = useState<number | "전체">(currentYear);
+  const [bingoYear, setBingoYear] = useState<number>(currentYear);
+  const [goalsYear, setGoalsYear] = useState<number>(currentYear);
+  const [genreYear, setGenreYear] = useState<number | "전체">(currentYear);
+
+const getReviewYear = React.useCallback((row: BookReview) => {
+  if (!row.created_at) return 2026;
+  const parsed = new Date(row.created_at);
+  if (Number.isNaN(parsed.getTime())) return 2026;
+  return Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(parsed));
+}, []);
+
+const availableReviewYears = React.useMemo(() => {
+  const years = new Set<number>([2026, currentYear]);
+  reviews.forEach((r) => years.add(getReviewYear(r)));
+  return Array.from(years).sort((a, b) => a - b);
+}, [reviews, currentYear, getReviewYear]);
   const [sortOrder, setSortOrder] = useState<string>("최신순");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1688,7 +1710,7 @@ function BookClubContent() {
   // 🎲 덕질 빙고 상태 (3x3 보드)
 
   // 멤버별 체크된 칸 목록 { "얼이": [5, 1, 2], "루프": [5, 3] }
-  const bingo = useSupabaseBingo(groupName);
+ const bingo = useSupabaseBingo(groupName, bingoYear, bingoYear < currentYear);
   const userBingoData = bingo.data;
 
   // 현재 선택된 멤버의 체크 배열
@@ -1741,12 +1763,13 @@ function BookClubContent() {
     return reviews.filter((r) => r.review && plainReview(r.review).includes(selectedTag));
   }, [reviews, selectedTag]);
 
-  // 장르별 소비 비율 및 편식 진단 계산 (전체/개인별 필터링 적용)
+  // 장르별 소비 비율 및 편식 진단 계산 (연도 + 전체/개인별 필터링 적용)
   const genreStats = React.useMemo(() => {
-    const targetReviews =
-      genreUser === "전체"
-        ? reviews
-        : reviews.filter((r) => r.user_name === genreUser);
+    const targetReviews = reviews.filter(
+      (r) =>
+        (genreYear === "전체" || getReviewYear(r) === genreYear) &&
+        (genreUser === "전체" || r.user_name === genreUser),
+    );
 
     const total = targetReviews.length;
     if (total === 0)
@@ -1790,7 +1813,7 @@ function BookClubContent() {
       dominant: items[0],
       conicStyle: `conic-gradient(${gradientStops.join(", ")})`,
     };
-  }, [reviews, genreUser]);
+  }, [reviews, genreUser, genreYear, getReviewYear]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -2226,6 +2249,7 @@ function BookClubContent() {
 
   const reviewPlainIndex = React.useMemo(() => new Map(reviews.map(row => [row.id, plainReview(row.review || "")])), [reviews]);
   const filteredReviews = React.useMemo(() => reviews.filter((r) => {
+    const matchesYear = selectedYear === "전체" || getReviewYear(r) === selectedYear;
     const matchesUser = selectedUser === "전체" || r.user_name === selectedUser;
 
     let matchesFilter = true;
@@ -2246,8 +2270,8 @@ function BookClubContent() {
       (r.title ?? "").toLowerCase().includes(q) ||
       (r.author ?? "").toLowerCase().includes(q) ||
       (reviewPlainIndex.get(r.id) || "").toLowerCase().includes(q);
-    return matchesUser && matchesFilter && matchesSearch;
-  }), [reviews, reviewPlainIndex, selectedUser, filterType, selectedGenre, searchQuery]);
+    return matchesYear && matchesUser && matchesFilter && matchesSearch;
+  }), [reviews, reviewPlainIndex, selectedYear, getReviewYear, selectedUser, filterType, selectedGenre, searchQuery]);
 
   const displayedReviews = React.useMemo(() => [...filteredReviews].sort((a, b) => {
     if (sortOrder === "최신순") return b.id - a.id;
@@ -2302,7 +2326,16 @@ function BookClubContent() {
     }
     return mapping;
   }, [reviews, shelfPicks]);
-  const yearRecords = React.useCallback(() => reviewsReadyGroup === groupName && !reviewsError ? { ...summarizeWorks(reviews.filter(row => row.group_name === groupName), normalizeBookTitle, isSameAuthors), ...yearHighlights(reviews.filter(row => row.group_name === groupName), workRatingIndex) } : null, [reviews, groupName, reviewsReadyGroup, reviewsError, workRatingIndex]);
+ const yearRecords = React.useCallback((targetYear?: number) => {
+    if (reviewsReadyGroup !== groupName || reviewsError) return null;
+    const scoped = reviews.filter(
+      (row) => row.group_name === groupName && (targetYear === undefined || getReviewYear(row) === targetYear),
+    );
+    return {
+      ...summarizeWorks(scoped, normalizeBookTitle, isSameAuthors),
+      ...yearHighlights(scoped, workRatingIndex),
+    };
+  }, [reviews, groupName, reviewsReadyGroup, reviewsError, workRatingIndex, getReviewYear]);
   const commentIndex = React.useMemo(() => {
     const index = new Map<number, typeof comments>();
     for (const comment of comments) {
@@ -2537,7 +2570,7 @@ function BookClubContent() {
 
   const handleGoalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (goalWriteLock.current) return;
+    if (goalWriteLock.current || goalsYear < currentYear) return;
     if (!goalForm.user_name) return alert("닉네임을 입력해주세요!");
     const count = parseInt(goalForm.target_count, 10);
     if (isNaN(count) || count <= 0)
@@ -2548,18 +2581,19 @@ function BookClubContent() {
     const { error } = await supabase.from("goals").upsert(
       {
         group_name: groupName,
+        year: goalsYear,
         user_name: goalForm.user_name.trim(),
         target_count: count,
         message: goalForm.message.trim(),
       },
-      { onConflict: "group_name,user_name" },
+      { onConflict: "group_name,year,user_name" },
     );
 
     if (error) {
       alert("목표 저장 실패: " + error.message);
     } else {
       playRetroDing();
-      alert(`${goalForm.user_name}님의 목표가 설정되었습니다!`);
+      alert(`${goalForm.user_name}님의 ${goalsYear}년 목표가 설정되었습니다!`);
       setGoalForm({ user_name: "", target_count: "10", message: "" });
       fetchGoals();
     }
@@ -2752,8 +2786,8 @@ function BookClubContent() {
     }
   };
 
-  const getReadCount = (name: string) => {
-    return reviews.filter((r) => r.user_name === name).length;
+const getReadCount = (name: string, targetYear: number = goalsYear) => {
+    return reviews.filter((r) => r.user_name === name && getReviewYear(r) === targetYear).length;
   };
 
   const getAverageRating = (name: string) => {
@@ -2768,12 +2802,17 @@ function BookClubContent() {
     return (sum / validScores.length).toFixed(1);
   };
 
-  const sortedGoals = [...goals].sort((a, b) => {
-    const rateA = (getReadCount(a.user_name) / a.target_count) * 100;
-    const rateB = (getReadCount(b.user_name) / b.target_count) * 100;
+  const yearGoals = React.useMemo(
+    () => goals.filter((g) => (g.year ?? 2026) === goalsYear),
+    [goals, goalsYear],
+  );
+
+  const sortedGoals = [...yearGoals].sort((a, b) => {
+    const rateA = (getReadCount(a.user_name, goalsYear) / a.target_count) * 100;
+    const rateB = (getReadCount(b.user_name, goalsYear) / b.target_count) * 100;
     return rateB - rateA;
   });
-
+  
   const todayStr = seoulDate(Date.now());
 
   const handleSaveReceiptImage = async () => {
@@ -3438,8 +3477,25 @@ function BookClubContent() {
                   blocked={!!openWindow || !!receiptData || !!randomBook || !!planCelebration || diaryOpen || idOpenFor !== null || showAllPlans || startMenuOpen || loading || editingId !== null || !!commentForm.content.trim() || !!formData.title.trim() || !!formData.review.trim()} />
               </div>
 
-              {/* 세 번째 줄: 정렬 */}
-              <div className="flex justify-end w-full">
+              {/* 세 번째 줄: 연도 및 정렬 */}
+              <div className="flex justify-end items-center gap-1.5 w-full">
+                <select
+                  aria-label="서재 연도"
+                  value={selectedYear}
+                  onChange={(e) =>
+                    setSelectedYear(
+                      e.target.value === "전체" ? "전체" : Number(e.target.value),
+                    )
+                  }
+                  className="bg-white text-[11px] font-bold p-0.5 win-inset outline-none"
+                >
+                  {availableReviewYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}년
+                    </option>
+                  ))}
+                  <option value="전체">전체 연도</option>
+                </select>
                 <select
                   value={sortOrder}
                   onChange={(e) => setSortOrder(e.target.value)}
@@ -3470,6 +3526,7 @@ function BookClubContent() {
                       className="win-btn block mx-auto mt-2 px-3 py-1 text-xs text-black"
                       onClick={() => {
                         setSearchQuery("");
+                        setSelectedYear(currentYear);
                         setSelectedUser("전체");
                         setSelectedGenre("전체");
                         setFilterType("all");
@@ -4654,56 +4711,79 @@ function BookClubContent() {
               </button>
             </div>
             <div className="p-3 bg-[#d4d8dc] win-inset m-1 overflow-y-auto space-y-3">
-              <form
-                onSubmit={handleGoalSubmit}
-                className="space-y-2 text-xs bg-white p-2 win-inset"
-              ><fieldset className="min-w-0 space-y-2" disabled={goalSaving}>
-                <div className="font-bold text-[#000080] border-b pb-1">
-                  내 목표 설정/수정
+              {availableReviewYears.length > 1 && (
+                <div role="tablist" aria-label="목표 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
+                  {availableReviewYears.map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      role="tab"
+                      aria-selected={goalsYear === y}
+                      onClick={() => setGoalsYear(y)}
+                      className={`win-btn px-2 py-0.5 text-xs ${goalsYear === y ? "bg-[#000080] text-white font-bold" : ""}`}
+                    >
+                      {y}년
+                    </button>
+                  ))}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+              )}
+
+              {goalsYear >= currentYear ? (
+                <form
+                  onSubmit={handleGoalSubmit}
+                  className="space-y-2 text-xs bg-white p-2 win-inset"
+                ><fieldset className="min-w-0 space-y-2" disabled={goalSaving}>
+                  <div className="font-bold text-[#000080] border-b pb-1">
+                    {goalsYear}년 내 목표 설정/수정
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="닉네임"
+                      value={goalForm.user_name}
+                      onChange={(e) =>
+                        setGoalForm({ ...goalForm, user_name: e.target.value })
+                      }
+                      className="p-1 win-inset text-xs outline-none"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      required
+                      placeholder="목표 권수"
+                      value={goalForm.target_count}
+                      onChange={(e) =>
+                        setGoalForm({ ...goalForm, target_count: e.target.value })
+                      }
+                      className="p-1 win-inset text-xs outline-none"
+                    />
+                  </div>
                   <input
                     type="text"
-                    required
-                    placeholder="닉네임"
-                    value={goalForm.user_name}
+                    placeholder="목표 한마디 (예: 완독왕!)"
+                    value={goalForm.message}
                     onChange={(e) =>
-                      setGoalForm({ ...goalForm, user_name: e.target.value })
+                      setGoalForm({ ...goalForm, message: e.target.value })
                     }
-                    className="p-1 win-inset text-xs outline-none"
+                    className="w-full p-1 win-inset text-xs outline-none"
                   />
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    placeholder="목표 권수"
-                    value={goalForm.target_count}
-                    onChange={(e) =>
-                      setGoalForm({ ...goalForm, target_count: e.target.value })
-                    }
-                    className="p-1 win-inset text-xs outline-none"
-                  />
-                </div>
-                <input
-                  type="text"
-                  placeholder="목표 한마디 (예: 완독왕!)"
-                  value={goalForm.message}
-                  onChange={(e) =>
-                    setGoalForm({ ...goalForm, message: e.target.value })
-                  }
-                  className="w-full p-1 win-inset text-xs outline-none"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-1 win-btn text-xs font-bold"
-                >
-                  {goalSaving ? "저장 중..." : "목표 저장"}
-                </button>
-              </fieldset></form>
+                  <button
+                    type="submit"
+                    className="w-full py-1 win-btn text-xs font-bold"
+                  >
+                    {goalSaving ? "저장 중..." : "목표 저장"}
+                  </button>
+                </fieldset></form>
+              ) : (
+                <p className="bg-white p-2 win-inset text-xs font-bold text-[#000080]">
+                  📁 {goalsYear}년 독서 목표 기록 (열람 전용)
+                </p>
+              )}
 
               <div className="space-y-1.5">
                 {sortedGoals.map((g) => {
-                  const readCount = getReadCount(g.user_name);
+                  const readCount = getReadCount(g.user_name, goalsYear);
                   const actualPercent = Math.round(
                     (readCount / g.target_count) * 100,
                   );
@@ -4735,7 +4815,7 @@ function BookClubContent() {
           </div>
         </div>
       )}
-
+      
       {openWindow === "mailbox" && selectedUser !== "전체" && (
         <div data-bc-window="mailbox" role="dialog" aria-modal="true" tabIndex={-1} className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50">
           <div
@@ -6046,13 +6126,31 @@ function BookClubContent() {
                   🧬 덕질 영양소 & 편식 분석
                 </p>
                 <p className="text-[11px] text-gray-500">
+                  {genreYear === "전체" ? "전체 연도" : `${genreYear}년`} ·{" "}
                   {genreUser === "전체" ? "모임 전체" : `${genreUser} 님`}의
                   장르 소비 밸런스입니다.
                 </p>
               </div>
 
-              {/* 대상 선택 셀렉트 박스 */}
-              <div className="flex items-center gap-1.5">
+              {/* 연도 및 대상 선택 셀렉트 박스 */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <select
+                  aria-label="분석 연도"
+                  value={genreYear}
+                  onChange={(e) =>
+                    setGenreYear(
+                      e.target.value === "전체" ? "전체" : Number(e.target.value),
+                    )
+                  }
+                  className="win-inset bg-white text-xs px-2 py-0.5 font-bold outline-none cursor-pointer"
+                >
+                  <option value="전체">전체 연도</option>
+                  {availableReviewYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}년
+                    </option>
+                  ))}
+                </select>
                 <span className="text-[11px] font-bold text-gray-700">
                   분석 대상:
                 </span>
@@ -6629,7 +6727,7 @@ function BookClubContent() {
                           "{award.desc}"
                         </p>
                         <div className="mt-2 flex justify-between items-center text-xs text-gray-700 font-mono font-semibold">
-                          <span>{groupName} 북클럽</span>
+                          <span>{formatDisplayGroupName(groupName)} 북클럽</span>
                           <span className="text-red-700 font-bold border border-red-700 px-1 py-0.5 rounded text-[11px] bg-red-50">
                             직인생략 [인]
                           </span>
@@ -6803,6 +6901,7 @@ function BookClubContent() {
         </div>
       )}
 
+
       {/* 🎲 덕질 빙고 모달 (BINGO.exe) */}
       {openWindow === "bingo" && (
         <div data-bc-window="bingo" role="dialog" aria-modal="true" tabIndex={-1} className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3">
@@ -6818,7 +6917,7 @@ function BookClubContent() {
                   className="inline-block pixelated"
                   onError={(e) => ((e.target as any).style.display = "none")}
                 />
-                BINGO.exe - [{selectedBingoUser}] 님의 덕질 빙고판
+                BINGO.exe - [{selectedBingoUser}] 님의 {bingoYear}년 덕질 빙고판
               </span>
               <button
                 type="button"
@@ -6830,6 +6929,24 @@ function BookClubContent() {
             </div>
 
             <div className="p-3 bg-[#d4d8dc] space-y-3">
+              {/* 📅 연도 전환 탭 */}
+              {availableReviewYears.length > 1 && (
+                <div role="tablist" aria-label="빙고 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
+                  {availableReviewYears.map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      role="tab"
+                      aria-selected={bingoYear === y}
+                      onClick={() => setBingoYear(y)}
+                      className={`win-btn px-2 py-0.5 text-xs ${bingoYear === y ? "bg-[#000080] text-white font-bold" : ""}`}
+                    >
+                      {y}년
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* 👤 멤버 전환 탭 */}
               <div className="flex flex-wrap items-center gap-1 bg-[#c0c0c0] p-1.5 win-inset">
                 <span className="text-xs font-bold text-gray-700 mr-1 select-none">
@@ -6863,13 +6980,15 @@ function BookClubContent() {
               )}
               <div className="flex items-center justify-between gap-2 text-xs text-gray-700">
                 <span role="status">
-                  {bingo.saving
-                    ? "Supabase에 저장 중..."
-                    : bingo.loading
-                      ? "빙고 불러오는 중..."
-                      : bingo.ready
-                        ? "모임 공유 저장 · 5초마다 동기화"
-                        : "빙고 연결을 확인해 주세요."}
+                  {bingo.readOnly
+                    ? `📁 ${bingoYear}년 빙고 기록 (열람 전용)`
+                    : bingo.saving
+                      ? "Supabase에 저장 중..."
+                      : bingo.loading
+                        ? "빙고 불러오는 중..."
+                        : bingo.ready
+                          ? "모임 공유 저장 · 5초마다 동기화"
+                          : "빙고 연결을 확인해 주세요."}
                 </span>
                 <button
                   type="button"
@@ -6904,7 +7023,7 @@ function BookClubContent() {
                   <button
                     type="button"
                     onClick={resetCurrentBingo}
-                    disabled={!bingo.ready || bingo.saving}
+                    disabled={!bingo.ready || bingo.saving || bingo.readOnly}
                     className="win-btn text-xs px-2 py-0.5 ml-1"
                   >
                     초기화
@@ -6922,7 +7041,7 @@ function BookClubContent() {
                       key={cell.id}
                       type="button"
                       onClick={() => toggleBingoCell(cell.id)}
-                      disabled={!bingo.ready || bingo.saving}
+                      disabled={!bingo.ready || bingo.saving || bingo.readOnly}
                       className={`h-24 p-1.5 flex flex-col justify-between items-center text-center transition-all select-none relative ${
                         isChecked
                           ? "bg-[#e8f0fe] win-inset border-blue-500"
@@ -6951,8 +7070,9 @@ function BookClubContent() {
 
               {/* 안내 가이드 */}
               <div className="text-xs text-gray-600 bg-[#e4e4e4] p-2 win-inset leading-relaxed">
-                💡 상단 탭에서 멤버를 전환해 각자의 빙고 상태를 체크할 수
-                있습니다.
+                {bingo.readOnly
+                  ? `💡 ${bingoYear}년 시즌이 종료되어 빙고 체크는 변경할 수 없으며 열람만 가능합니다.`
+                  : "💡 상단 탭에서 멤버를 전환해 각자의 빙고 상태를 체크할 수 있습니다."}
               </div>
 
               {/* 닫기 버튼 */}
@@ -6969,7 +7089,7 @@ function BookClubContent() {
           </div>
         </div>
       )}
-
+      
       {/* 영수증 모달 */}
       {receiptData && (
         <div data-bc-window="receipt" role="dialog" aria-modal="true" tabIndex={-1}
@@ -6999,7 +7119,7 @@ function BookClubContent() {
               </div>
               <div className="flex justify-between text-[11px] text-gray-600 mt-1">
                 <span>발급일자: {todayStr}</span>
-                <span>모임: {groupName}</span>
+                <span>모임: {formatDisplayGroupName(groupName)}</span>
               </div>
               <div className="text-left text-xs font-bold mt-1">
                 고객명: {receiptData.user} 님
