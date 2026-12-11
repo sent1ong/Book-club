@@ -2,16 +2,18 @@
 import React, { useState, useEffect } from "react";
 import { secureClient as supabase } from "../security/client";
 import { isRegisteredGroup as isValidGroup } from "../security/groups";
-export function useSupabaseBingo(groupName: string) {
+
+export function useSupabaseBingo(groupName: string, year: number, readOnly = false) {
   const [snapshot, setSnapshot] = useState<{
-    group: string;
+    key: string;
     data: Record<string, number[]>;
-  }>({ group: "", data: {} });
+  }>({ key: "", data: {} });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [reload, setReload] = useState(0);
-  const activeGroup = React.useRef(groupName);
+  const scopeKey = `${groupName}:${year}`;
+  const activeKey = React.useRef(scopeKey);
   const busy = React.useRef(false);
   const version = React.useRef(0);
   const refreshRef = React.useRef<(() => void) | null>(null);
@@ -19,7 +21,7 @@ export function useSupabaseBingo(groupName: string) {
   useEffect(() => {
     let cancelled = false;
     let reading = false;
-    activeGroup.current = groupName;
+    activeKey.current = scopeKey;
     busy.current = false;
     version.current += 1;
     setSaving(false);
@@ -35,6 +37,7 @@ export function useSupabaseBingo(groupName: string) {
           .from("bingo_states")
           .select("user_name,cell_id,checked")
           .eq("group_name", groupName)
+          .eq("year", year)
           .order("user_name")
           .order("cell_id");
         if (cancelled || busy.current || requestVersion !== version.current)
@@ -46,7 +49,7 @@ export function useSupabaseBingo(groupName: string) {
           if (!next[row.user_name]) next[row.user_name] = [];
           next[row.user_name].push(row.cell_id);
         });
-        setSnapshot({ group: groupName, data: next });
+        setSnapshot({ key: scopeKey, data: next });
         setErrorMessage("");
       } catch {
         if (!cancelled && requestVersion === version.current) {
@@ -76,17 +79,18 @@ export function useSupabaseBingo(groupName: string) {
       window.removeEventListener("focus", onFocus);
       refreshRef.current = null;
     };
-  }, [groupName, reload]);
+  }, [groupName, year, scopeKey, reload]);
 
-  const data = snapshot.group === groupName ? snapshot.data : {};
-  const ready = snapshot.group === groupName && !loading;
+  const data = snapshot.key === scopeKey ? snapshot.data : {};
+  const ready = snapshot.key === scopeKey && !loading;
   const save = async (user: string, cellId: number | null) => {
-    if (!ready || busy.current || !user.trim()) return;
+    if (readOnly || !ready || busy.current || !user.trim()) return;
     const checked = !(data[user] || []).includes(cellId ?? 0);
     const rows =
       cellId === null
         ? Array.from({ length: 9 }, (_, index) => ({
             group_name: groupName,
+            year,
             user_name: user,
             cell_id: index + 1,
             checked: false,
@@ -94,6 +98,7 @@ export function useSupabaseBingo(groupName: string) {
         : [
             {
               group_name: groupName,
+              year,
               user_name: user,
               cell_id: cellId,
               checked,
@@ -108,13 +113,13 @@ export function useSupabaseBingo(groupName: string) {
     try {
       const { error } = await supabase
         .from("bingo_states")
-        .upsert(rows, { onConflict: "group_name,user_name,cell_id" });
+        .upsert(rows, { onConflict: "group_name,year,user_name,cell_id" });
       if (error) throw error;
-      if (activeGroup.current !== groupName || version.current !== saveVersion)
+      if (activeKey.current !== scopeKey || version.current !== saveVersion)
         return;
       saved = true;
       setSnapshot((previous) => {
-        if (previous.group !== groupName) return previous;
+        if (previous.key !== scopeKey) return previous;
         const current = previous.data[user] || [];
         const next =
           cellId === null
@@ -122,11 +127,11 @@ export function useSupabaseBingo(groupName: string) {
             : checked
               ? Array.from(new Set([...current, cellId]))
               : current.filter((id) => id !== cellId);
-        return { group: groupName, data: { ...previous.data, [user]: next } };
+        return { key: scopeKey, data: { ...previous.data, [user]: next } };
       });
     } catch {
       if (
-        activeGroup.current === groupName &&
+        activeKey.current === scopeKey &&
         version.current === saveVersion
       ) {
         setErrorMessage(
@@ -135,7 +140,7 @@ export function useSupabaseBingo(groupName: string) {
       }
     } finally {
       if (
-        activeGroup.current === groupName &&
+        activeKey.current === scopeKey &&
         version.current === saveVersion
       ) {
         busy.current = false;
@@ -149,6 +154,7 @@ export function useSupabaseBingo(groupName: string) {
     loading,
     saving,
     ready,
+    readOnly,
     errorMessage,
     toggle: (user: string, id: number) => {
       void save(user, id);
@@ -159,4 +165,3 @@ export function useSupabaseBingo(groupName: string) {
     retry: () => setReload((previous) => previous + 1),
   };
 }
-
