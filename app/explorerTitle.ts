@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 export const TITLE_LIMIT = 60;
+export const formatDisplayGroupName = (group: string) => group.replace(/(?:20)?\d{2}$/, "") || group;
 export const explorerTitleKey = (group: string) => `bookclub98:explorer-title:v1:${encodeURIComponent(group)}`;
 export function parseExplorerTitle(raw: string | null): string | null {
   try {
@@ -9,7 +10,8 @@ export function parseExplorerTitle(raw: string | null): string | null {
   } catch { return null; }
 }
 export function useExplorerTitle(group: string) {
-  const defaultTitle = `EXPLORER - ${group}의 서재 목록`;
+  const displayGroup = formatDisplayGroupName(group);
+  const defaultTitle = `EXPLORER - ${displayGroup}의 서재 목록`;
   const [draft, setDraft] = useState<{ group: string; value: string | null }>({ group, value: null });
   const saved = useRef<{ group: string; value: string | null }>({ group, value: null });
   useEffect(() => {
