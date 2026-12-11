@@ -26,7 +26,7 @@ export function FinalShelf({ group, year, onReview }: { group: string; year: num
   const [data, setData] = useState<Shelf | null>(null), [error, setError] = useState(""), [retry, setRetry] = useState(0);
   useEffect(() => {
     const abort = new AbortController(); setData(null); setError("");
-    void readShelf(group, undefined, abort.signal).then(next => {
+    void readShelf(group, undefined, abort.signal, year).then(next => {
       if (next.operating_year !== year) throw new Error("시상식과 공동책장의 운영 연도가 달라요.");
       if (!abort.signal.aborted) setData(next);
     }).catch(e => { if (!abort.signal.aborted) setError(e.message); });
@@ -35,6 +35,7 @@ export function FinalShelf({ group, year, onReview }: { group: string; year: num
   return error ? <p role="alert">{error} <button className="win-btn px-2" onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p> : data ? <ShelfRows data={data} final onReview={onReview} /> : <p role="status">공동책장을 불러오는 중…</p>;
 }
 function ShelfEditor({ group, initialMember, close }: { group: string; initialMember: string; close: () => void }) {
+  const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined);
   const [data, setData] = useState<Shelf | null>(null), [member, setMember] = useState(initialMember === "전체" ? "" : initialMember);
   const [book, setBook] = useState(""), [reason, setReason] = useState(""), [version, setVersion] = useState<string | null>(null);
   const [busy, setBusy] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
@@ -49,18 +50,18 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
       if (running || locked.current || document.visibilityState !== "visible") return;
       running = true;
       try {
-        const next = await readShelf(group, undefined, abort.signal);
-        if (!abort.signal.aborted) setData(current => current ? { ...current, members: next.members, picks: next.picks, can_edit: next.can_edit, server_now: next.server_now } : current);
+        const next = await readShelf(group, undefined, abort.signal, selectedYear);
+        if (!abort.signal.aborted) setData(current => current ? { ...current, members: next.members, picks: next.picks, can_edit: next.can_edit, server_now: next.server_now, available_years: next.available_years } : current);
       } catch { /* Preserve the draft; the save RPC always enforces the server deadline. */ }
       finally { running = false; }
     };
     const timer = setInterval(() => { void refresh(); }, 30000);
     const focus = () => { void refresh(); }; window.addEventListener("focus", focus);
     return () => { abort.abort(); clearInterval(timer); window.removeEventListener("focus", focus); };
-  }, [group]);
+  }, [group, selectedYear]);
   useEffect(() => {
     const abort = new AbortController(); setBusy(true); setReadError(""); setError(""); setData(current => current ? { ...current, candidates: [], candidate_count: 0 } : current); setBook(""); setReason(""); setVersion(null); submission.current = null;
-    void readShelf(group, member || undefined, abort.signal).then(next => {
+    void readShelf(group, member || undefined, abort.signal, selectedYear).then(next => {
       if (abort.signal.aborted) return;
       setData(next);
       const pick = next.picks.find(row => row.user_name === member);
@@ -69,7 +70,8 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
       initialDraft.current = JSON.stringify([selected, pick?.reason || ""]);
     }).catch(e => { if (!abort.signal.aborted) setReadError(e.message); }).finally(() => { if (!abort.signal.aborted) setBusy(false); });
     return () => abort.abort();
-  }, [group, member, retry]);
+  }, [group, member, selectedYear, retry]);
+  const years = data?.available_years?.length ? data.available_years : [data?.operating_year ?? 2026];
   const candidateLabels = new Map<string, number>();
   data?.candidates.forEach(row => { const key = JSON.stringify([row.title, row.author]); candidateLabels.set(key, (candidateLabels.get(key) || 0) + 1); });
   const valid = !readError && !busy && !!data?.can_edit && data.members.includes(member) && data.candidates.some(row => row.id === book) && !!reason.trim() && Array.from(reason.trim()).length <= 200;
@@ -86,6 +88,14 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
   };
   return <><PetPopup title={SHELF_UI.window} close={requestClose}>
     <div className="space-y-3">
+      {years.length > 1 && <div role="tablist" aria-label="공동책장 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
+        {years.map(y => {
+          const active = (selectedYear ?? data?.operating_year) === y;
+          return <button key={y} type="button" role="tab" aria-selected={active}
+            className={`win-btn px-2 py-1 text-xs ${active ? "bg-[#000080] text-white font-bold" : ""}`}
+            onClick={() => { setSelectedYear(y); setNotice(""); }}>{y}년</button>;
+        })}
+      </div>}
       {busy && <p role="status">공동책장을 불러오는 중…</p>}
       {readError && <p role="alert" className="text-red-800">작품 목록을 불러오지 못했어요. {readError} <button className="win-btn px-1" disabled={saving || busy} onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p>}
       {error && <p role="alert" className="text-red-800">{error} <button className="win-btn px-1" disabled={saving || busy} onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p>}
@@ -97,7 +107,7 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
           {!busy && !readError && member && !data.candidates.length && <p role="status">선택 가능한 작품이 없습니다. 해당 운영 연도의 리뷰와 중도하차 여부를 확인해 주세요.</p>}
           <label className="block">선정 이유 · {Array.from(reason.trim()).length}/200<textarea className="win-inset bg-white w-full p-2 mt-1 text-base sm:text-xs placeholder:text-gray-400" placeholder="12/30일까지 올해의 대표 작품을 골라 주세요." rows={3} value={reason} disabled={busy || saving} onChange={e => setReason(e.target.value)} required /></label>
           <button className="win-btn px-3 py-2" disabled={!valid || busy || saving}>{saving ? "저장 중…" : version ? "선정 변경하기" : "작품 등록"}</button>
-        </form> : <p className="font-bold">이 모임의 공동책장은 열람 전용이에요.</p>}
+        </form> : <p className="font-bold">이 연도의 공동책장은 열람 전용이에요.</p>}
       </>}
     </div>
   </PetPopup>{confirmation}</>;
@@ -124,7 +134,6 @@ export function SharedShelfHub({ group, member, ready, blocked }: { group: strin
   }, [group, ready]);
   useEffect(() => {
     if (intro === null) return;
-    // This effect runs only once the actual dialog has committed.
     seenInTab.current = true;
     try { localStorage.setItem(`bookclub98:shelf-intro:${group}:${intro}`, "1"); } catch { /* This tab remembers. */ }
   }, [intro, group]);
