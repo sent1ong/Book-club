@@ -27,7 +27,7 @@ async function fetchShelf(group: string, member?: string, signal?: AbortSignal, 
 
 const shelfCache = new Map<string, { value?: Shelf; at: number; pending?: Promise<Shelf> }>();
 export function forgetShelf(group: string) {
-  for (const key of shelfCache.keys()) {
+  for (const key of Array.from(shelfCache.keys())) {
     if (key === group || key.startsWith(`${group}:`)) shelfCache.delete(key);
   }
 }
