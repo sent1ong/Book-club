@@ -6675,7 +6675,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
             <div className="p-2.5 bg-yellow-50 border-b border-yellow-200 text-xs flex justify-between items-center">
               <div>
                 <p className="font-bold text-amber-950">
-                  📜 {formatDisplayGroupName(group)} 정기 명예 결산
+                  📜 {formatDisplayGroupName(groupName)} 정기 명예 결산
                 </p>
                 <p className="text-[11px] text-amber-800">
                   모임원들의 감상 기록을 자동 통계 처리하여 레트로 상장을
