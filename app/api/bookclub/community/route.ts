@@ -50,9 +50,18 @@ export async function POST(request: NextRequest) {
       if (!password(body.password)) throw new ApiError("비밀번호는 숫자 4자리로 입력해 주세요.");
       await rateLimit(request, group, "objections-change", 20);
       result = await admin().rpc("bc_objections_change", { p_group: group, p_book_id: body.book, p_id: body.id, p_password: body.password, p_action: body.change, p_content: body.change === "edit" ? body.content.trim() : null });
-    } else if (body.action === "shelf-read") {
-      if (!(body.member === undefined || text(body.member, 120)) || !Number.isSafeInteger(body.offset) || body.offset < 0) throw new ApiError("조회 범위를 확인해 주세요.");
-      result = await admin().rpc("bc_shared_shelf_read", { p_group: group, p_user_name: body.member ?? null, p_offset: body.offset, p_limit: 200 });
+   } else if (body.action === "shelf-read") {
+      if (!(body.member === undefined || text(body.member, 120)) || !Number.isSafeInteger(body.offset) || body.offset < 0 ||
+        !(body.year === undefined || (Number.isSafeInteger(body.year) && body.year >= 2020 && body.year <= 2100)))
+        throw new ApiError("조회 범위를 확인해 주세요.");
+      result = await admin().rpc("bc_shared_shelf_read", {
+        p_group: group,
+        p_user_name: body.member ?? null,
+        p_offset: body.offset,
+        p_limit: 200,
+        p_year: body.year ?? null,
+      });
+    }
     } else if (body.action === "shelf-save") {
       if (!id(body.book) || !text(body.member, 120) || !text(body.reason, 200) || typeof body.submission !== "string" || !uuid.test(body.submission) || !(body.version === null || id(body.version))) throw new ApiError("선정 도서와 이유(1~200자)를 확인해 주세요.");
       await rateLimit(request, group, "shelf-save", 20);
