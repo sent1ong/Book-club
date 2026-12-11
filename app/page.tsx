@@ -6675,7 +6675,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
             <div className="p-2.5 bg-yellow-50 border-b border-yellow-200 text-xs flex justify-between items-center">
               <div>
                 <p className="font-bold text-amber-950">
-                  📜 {groupName} 정기 명예 결산
+                  📜 {formatDisplayGroupName(group)} 정기 명예 결산
                 </p>
                 <p className="text-[11px] text-amber-800">
                   모임원들의 감상 기록을 자동 통계 처리하여 레트로 상장을
@@ -7383,7 +7383,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
       {startMenuOpen && (
         <StartMenuKeys close={() => setStartMenuOpen(false)}>
           {/* 좌측 사이드바: 실제 모임 이름과 기존 표시줄 테마 */}
-          <StartMenuBand group={groupName} />
+          <StartMenuBand group={formatDisplayGroupName(groupName)} />
           <div className="flex-1 min-w-0 p-1 flex flex-col space-y-0.5 text-xs max-h-[calc(100dvh-48px)] overflow-y-auto overscroll-contain">
             {APP_LIST.map((app) => (
               <button
