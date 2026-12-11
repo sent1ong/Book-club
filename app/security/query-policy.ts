@@ -351,7 +351,6 @@ export function planQuery(body: Record<string, any>, group: string) {
   goals: "group_name,year,user_name",
   bingo_states: "group_name,year,user_name,cell_id",
   };
-  };
   if (action === "upsert" && body.conflict !== conflicts[table])
     throw new ApiError("잘못된 저장 방식입니다.");
   return {
