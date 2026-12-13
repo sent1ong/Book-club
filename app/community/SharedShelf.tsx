@@ -5,11 +5,11 @@ import { PetPopup } from "../pets/PetDiary";
 import { community, readShelf, invalidateShelf, type Shelf } from "./client";
 import { ShelfReason } from "./ShelfReason";
 import { autoModal } from "./autoModal";
-export const SHELF_UI = { button: "📚 공동책장", window: "SHARED_SHELF.exe", heading: "우리 모임이 함께 남기는 올해의 작품들!", item: "대표 작품", choose: "리뷰한 작품 선택" } as const;
+export const SHELF_UI = { button: "🗃️ 공동보관함", window: "SHARED_ARCHIVE.exe", heading: "우리 모임이 함께 남기는 올해의 작품들!", item: "대표 작품", choose: "리뷰한 작품 선택" } as const;
 
 export function ShelfRows({ data, final = false, onReview }: { data: Shelf; final?: boolean; onReview?: (id: string) => void }) {
   return <section className="space-y-3">
-    <h2 className="font-bold text-base">📚 {data.operating_year} 공동책장</h2>
+    <h2 className="font-bold text-base">🗃️ {data.operating_year} 공동보관함</h2>
     <p>{SHELF_UI.heading}</p>
     <p className="font-bold">{data.picks.length} / {data.members.length}명</p>
     {!data.members.length && <p>아직 리뷰를 등록한 모임원이 없어요.</p>}
@@ -17,7 +17,7 @@ export function ShelfRows({ data, final = false, onReview }: { data: Shelf; fina
       const pick = data.picks.find(row => row.user_name === member);
       return <article key={member} className="win-inset bg-[#fff9e9] p-3 break-words space-y-1">
         <h3 className="font-bold">{member} · {pick ? "선정 완료" : "미등록"}</h3>
-        {pick ? <><p className="font-bold">{onReview ? <button type="button" className="text-left underline text-[#000080]" onClick={() => onReview(pick.book_id)}>📖 {pick.title}</button> : <>📖 {pick.title}</>}</p><p className="text-gray-600">{pick.author}</p><ShelfReason text={pick.reason} /></> : <p>{final ? "미선정" : "아직 비어 있어요"}</p>}
+        {pick ? <><p className="font-bold">{onReview ? <button type="button" className="text-left underline text-[#000080]" onClick={() => onReview(pick.book_id)}>✨ {pick.title}</button> : <>✨ {pick.title}</>}</p><p className="text-gray-600">{pick.author}</p><ShelfReason text={pick.reason} /></> : <p>{final ? "미선정" : "아직 비어 있어요"}</p>}
       </article>;
     })}
   </section>;
@@ -27,12 +27,12 @@ export function FinalShelf({ group, year, onReview }: { group: string; year: num
   useEffect(() => {
     const abort = new AbortController(); setData(null); setError("");
     void readShelf(group, undefined, abort.signal, year).then(next => {
-      if (next.operating_year !== year) throw new Error("시상식과 공동책장의 운영 연도가 달라요.");
+      if (next.operating_year !== year) throw new Error("시상식과 공동보관함의 운영 연도가 달라요.");
       if (!abort.signal.aborted) setData(next);
     }).catch(e => { if (!abort.signal.aborted) setError(e.message); });
     return () => abort.abort();
   }, [group, year, retry]);
-  return error ? <p role="alert">{error} <button className="win-btn px-2" onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p> : data ? <ShelfRows data={data} final onReview={onReview} /> : <p role="status">공동책장을 불러오는 중…</p>;
+  return error ? <p role="alert">{error} <button className="win-btn px-2" onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p> : data ? <ShelfRows data={data} final onReview={onReview} /> : <p role="status">공동보관함을 불러오는 중…</p>;
 }
 function ShelfEditor({ group, initialMember, close }: { group: string; initialMember: string; close: () => void }) {
   const [selectedYear, setSelectedYear] = useState<number | undefined>(undefined);
@@ -82,13 +82,13 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
     try {
       if (submission.current?.payload !== payload) submission.current = { payload, id: crypto.randomUUID() };
       await community(group, { action: "shelf-save", member, book, reason: reason.trim(), version, submission: submission.current.id });
-      invalidateShelf(group); setNotice("공동책장에 저장했어요! ♡"); setRetry(x => x + 1);
+      invalidateShelf(group); setNotice("공동보관함에 저장했어요! ♡"); setRetry(x => x + 1);
     } catch (e) { setError((e as Error).message); }
     finally { locked.current = false; setSaving(false); }
   };
   return <><PetPopup title={SHELF_UI.window} close={requestClose}>
     <div className="space-y-3">
-      {years.length > 1 && <div role="tablist" aria-label="공동책장 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
+      {years.length > 1 && <div role="tablist" aria-label="공동보관함 연도" className="flex flex-wrap gap-1 border-b border-[#808080] pb-2">
         {years.map(y => {
           const active = (selectedYear ?? data?.operating_year) === y;
           return <button key={y} type="button" role="tab" aria-selected={active}
@@ -96,18 +96,18 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
             onClick={() => { setSelectedYear(y); setNotice(""); }}>{y}년</button>;
         })}
       </div>}
-      {busy && <p role="status">공동책장을 불러오는 중…</p>}
+      {busy && <p role="status">공동보관함을 불러오는 중…</p>}
       {readError && <p role="alert" className="text-red-800">작품 목록을 불러오지 못했어요. {readError} <button className="win-btn px-1" disabled={saving || busy} onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p>}
       {error && <p role="alert" className="text-red-800">{error} <button className="win-btn px-1" disabled={saving || busy} onClick={() => setRetry(x => x + 1)}>다시 불러오기</button></p>}
       {notice && <p role="status">{notice}</p>}
       {data && <><ShelfRows data={data} final={!data.can_edit} />
         {data.can_edit ? <form onSubmit={save} className="win-inset p-3 bg-white space-y-3">
-          <label className="block">모임원<select aria-label="공동책장 모임원" className="block win-inset bg-white w-full p-2 mt-1" value={member} disabled={busy || saving} onChange={e => { setMember(e.target.value); setNotice(""); }} required><option value="">본인 이름 선택</option>{data.members.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label className="block">모임원<select aria-label="공동보관함 모임원" className="block win-inset bg-white w-full p-2 mt-1" value={member} disabled={busy || saving} onChange={e => { setMember(e.target.value); setNotice(""); }} required><option value="">본인 이름 선택</option>{data.members.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
           <label className="block">{SHELF_UI.item}<select aria-label={SHELF_UI.item} className="block win-inset bg-white w-full p-2 mt-1" value={book} disabled={busy || saving || !!readError || !member} onChange={e => setBook(e.target.value)} required><option value="">{SHELF_UI.choose}</option>{data.candidates.map(row => <option key={row.id} value={row.id}>{row.title} · {row.author}{(candidateLabels.get(JSON.stringify([row.title, row.author])) || 0) > 1 ? ` · #${row.id}` : ""}</option>)}</select></label>
           {!busy && !readError && member && !data.candidates.length && <p role="status">선택 가능한 작품이 없습니다. 해당 운영 연도의 리뷰와 중도하차 여부를 확인해 주세요.</p>}
           <label className="block">선정 이유 · {Array.from(reason.trim()).length}/200<textarea className="win-inset bg-white w-full p-2 mt-1 text-base sm:text-xs placeholder:text-gray-400" placeholder="12/30일까지 올해의 대표 작품을 골라 주세요." rows={3} value={reason} disabled={busy || saving} onChange={e => setReason(e.target.value)} required /></label>
           <button className="win-btn px-3 py-2" disabled={!valid || busy || saving}>{saving ? "저장 중…" : version ? "선정 변경하기" : "작품 등록"}</button>
-        </form> : <p className="font-bold">이 연도의 공동책장은 열람 전용이에요.</p>}
+        </form> : <p className="font-bold">이 연도의 공동보관함은 열람 전용이에요.</p>}
       </>}
     </div>
   </PetPopup>{confirmation}</>;
@@ -140,7 +140,7 @@ export function SharedShelfHub({ group, member, ready, blocked }: { group: strin
   const dismiss = () => { setIntro(null); autoModal.release(token.current); };
   return <>
     <button type="button" className="win-btn shrink-0 whitespace-nowrap px-2 py-0.5 text-xs" onClick={() => setOpen(true)}>{SHELF_UI.button}</button>
-    {intro !== null && <PetPopup title={`📚 ${intro} 공동책장`} close={dismiss}><p className="leading-6">우리 모임이 올해 남기고 싶은 작품을 하나씩 모아요!</p><p className="my-3 leading-6">한 사람당 한 작품만 고를 수 있고, 12월 30일까지 언제든 변경할 수 있어요.</p><div className="flex flex-wrap gap-2"><button className="win-btn px-3 py-2" onClick={() => { dismiss(); setOpen(true); }}>공동책장 구경하기</button><button className="win-btn px-3 py-2" onClick={dismiss}>나중에</button></div></PetPopup>}
+    {intro !== null && <PetPopup title={`🗃️ ${intro} 공동보관함`} close={dismiss}><p className="leading-6">우리 모임이 올해 남기고 싶은 작품을 하나씩 모아요!</p><p className="my-3 leading-6">한 사람당 한 작품만 고를 수 있고, 12월 30일까지 언제든 변경할 수 있어요.</p><div className="flex flex-wrap gap-2"><button className="win-btn px-3 py-2" onClick={() => { dismiss(); setOpen(true); }}>공동보관함 구경하기</button><button className="win-btn px-3 py-2" onClick={dismiss}>나중에</button></div></PetPopup>}
     {open && <ShelfEditor group={group} initialMember={member} close={() => setOpen(false)} />}
   </>;
 }
