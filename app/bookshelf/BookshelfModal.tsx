@@ -535,11 +535,13 @@ export function BookshelfModal({
             className="win-inset bg-white px-2 py-1 text-xs font-bold"
           >
             <option value="all">전체 멤버</option>
-            {userList.map((u) => (
-              <option key={u} value={u}>
-                {u}
-              </option>
-            ))}
+            {userList
+              .filter((u) => u && u !== "전체")
+              .map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
           </select>
 
           <select
