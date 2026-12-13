@@ -3515,7 +3515,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 })}
               </div>
 
-              <div className="flex flex-nowrap overflow-x-auto items-center gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pb-1" aria-label="독서 필터 및 공동책장">
+              <div className="flex flex-nowrap overflow-x-auto items-center gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pb-1" aria-label="작품 필터 및 공동보관">
                 <button
                   type="button"
                   onClick={() =>
@@ -3738,7 +3738,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                                 genre: book.genre || "기타",
                               })
                             }
-                            title="클릭하여 책 표지 등록하기"
+                            title="클릭하여 표지 등록하기"
                             className="w-[46px] h-[66px] shrink-0 bg-[#f4f4f6] hover:bg-[#e8ecf4] border border-dashed border-gray-400 hover:border-[#000080] text-gray-500 hover:text-[#000080] flex flex-col items-center justify-center text-center px-0.5 leading-[1.15] text-[9px] font-bold cursor-pointer transition-colors"
                           >
                             <span>표지</span>
@@ -4841,7 +4841,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 </div>
 
                 <p className="text-[10px] text-gray-600 leading-relaxed">
-                  이 책과 어울리는 노래를 등록해 주세요. 등록된 곡은 우리 모임
+                  이 작품과 어울리는 노래를 등록해 주세요. 등록된 곡은 우리 모임
                   주크박스에 모여요!
                 </p>
 
@@ -7086,7 +7086,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
 
             <div className="p-3 bg-[#c0c0c0] space-y-3 text-xs">
               <div className="p-2 bg-yellow-50 border border-yellow-300 text-[11px] text-amber-950 leading-relaxed">
-                💡 등록한 표지는 <b>공동책장(도감)</b>과 자동으로 연동됩니다. 표지 이미지를 복사한 뒤 이 창에서 바로 <b>Ctrl+V</b>를 눌러주세요!
+                💡 등록한 표지는 <b>공동보관함(도감)</b>과 자동으로 연동됩니다. 표지 이미지를 복사한 뒤 이 창에서 바로 <b>Ctrl+V</b>를 눌러주세요!
               </div>
 
               <div className="flex justify-center">
