@@ -39,6 +39,7 @@ interface GroupedWork {
   latestDate: string;
   members: string[];
   coverUrl?: string;
+  isOwnGroupCover?: boolean;
 }
 
 interface BookshelfModalProps {
@@ -138,7 +139,7 @@ export function BookshelfModal({
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 표지 목록 불러오기
+  // 전체 표지 목록 불러오기 (내 모임 표지 우선, 없으면 다른 모임 표지 공유)
   const fetchCovers = async () => {
     if (!groupName) return;
     setLoadingCovers(true);
@@ -146,13 +147,20 @@ export function BookshelfModal({
       const { data, error } = await supabase
         .from("book_covers")
         .select("*")
-        .eq("group_name", groupName)
+        .order("updated_at", { ascending: false })
         .range(0, 999);
 
       if (!error && Array.isArray(data)) {
         const map: Record<string, BookCoverRow> = {};
+        // 1차: 다른 모임의 공용 표지 먼저 채우기
         for (const row of data as BookCoverRow[]) {
-          if (row.work_key) {
+          if (row.work_key && row.group_name !== groupName && !map[row.work_key]) {
+            map[row.work_key] = row;
+          }
+        }
+        // 2차: 현재 접속한 모임에서 직접 등록한 표지로 덮어쓰기 (최우선)
+        for (const row of data as BookCoverRow[]) {
+          if (row.work_key && row.group_name === groupName) {
             map[row.work_key] = row;
           }
         }
@@ -217,6 +225,7 @@ export function BookshelfModal({
 
     for (const r of filtered) {
       const key = makeWorkKey(r.title, r.author, r.genre);
+      const matchedCover = coversMap[key];
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
@@ -228,7 +237,8 @@ export function BookshelfModal({
           avgRating: parseRatingScore(r.rating),
           latestDate: r.created_at || "",
           members: [r.user_name],
-          coverUrl: coversMap[key]?.cover_url,
+          coverUrl: matchedCover?.cover_url,
+          isOwnGroupCover: matchedCover?.group_name === groupName,
         });
       } else {
         existing.reviews.push(r);
@@ -268,7 +278,7 @@ export function BookshelfModal({
     });
 
     return list;
-  }, [reviews, coversMap, selectedYear, selectedMember, selectedGenre, searchQuery, sortBy]);
+  }, [reviews, coversMap, groupName, selectedYear, selectedMember, selectedGenre, searchQuery, sortBy]);
 
   const activeDetailWork = useMemo(() => {
     if (!detailWorkKey) return null;
@@ -344,7 +354,9 @@ export function BookshelfModal({
         finalCoverUrl = await compressAndUploadPhoto(groupName, previewFile);
       }
 
-      const previousUrl = coversMap[editingWork.workKey]?.cover_url;
+      const existingRow = coversMap[editingWork.workKey];
+      const isOwnExisting = existingRow?.group_name === groupName;
+      const previousUrl = isOwnExisting ? existingRow?.cover_url : undefined;
 
       const { error } = await supabase
         .from("book_covers")
@@ -366,6 +378,7 @@ export function BookshelfModal({
         return;
       }
 
+      // 내 모임에서 직접 올렸던 기존 이미지만 스토리지에서 정리 (다른 모임 원본 이미지는 보존)
       if (previousUrl && previousUrl !== finalCoverUrl) {
         void deleteUploadedPhoto(groupName, previousUrl);
       }
@@ -383,7 +396,7 @@ export function BookshelfModal({
   const handleRemoveCover = async () => {
     if (!editingWork) return;
     const existing = coversMap[editingWork.workKey];
-    if (!existing?.id) {
+    if (!existing?.id || existing.group_name !== groupName) {
       closeEditModal();
       return;
     }
@@ -824,7 +837,7 @@ export function BookshelfModal({
               </div>
 
               <div className="flex justify-between items-center pt-2 border-t border-gray-400">
-                {editingWork.coverUrl ? (
+                {editingWork.coverUrl && editingWork.isOwnGroupCover ? (
                   <button
                     type="button"
                     disabled={uploading}
