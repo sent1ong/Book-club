@@ -62,6 +62,20 @@ export function makeWorkKey(title: string, author: string, genre: string): strin
   return `${normTitle}::${normAuthor}::${normGenre}`;
 }
 
+export function makeTitleKey(title: string): string {
+  return (title || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function getKstYear(dateStr?: string): string {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (!Number.isNaN(d.getTime())) {
+    const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+    return String(kst.getUTCFullYear());
+  }
+  return dateStr.slice(0, 4);
+}
+
 function parseRatingScore(rating: string | number | null | undefined): number {
   if (rating === null || rating === undefined) return 0;
   const str = String(rating).trim();
@@ -117,6 +131,7 @@ export function BookshelfModal({
   playSound,
 }: BookshelfModalProps) {
   const [coversMap, setCoversMap] = useState<Record<string, BookCoverRow>>({});
+  const [titleCoversMap, setTitleCoversMap] = useState<Record<string, BookCoverRow>>({});
   const [loadingCovers, setLoadingCovers] = useState(false);
 
   // 필터 & 정렬 상태
@@ -165,17 +180,34 @@ export function BookshelfModal({
 
       if (!error && Array.isArray(data)) {
         const map: Record<string, BookCoverRow> = {};
+        const tMap: Record<string, BookCoverRow> = {};
+
+        // 1차: 다른 모임의 공용 표지 먼저 채우기
         for (const row of data as BookCoverRow[]) {
-          if (row.work_key && row.group_name !== groupName && !map[row.work_key]) {
+          if (row.group_name === groupName) continue;
+          if (row.work_key && !map[row.work_key]) {
             map[row.work_key] = row;
           }
-        }
-        for (const row of data as BookCoverRow[]) {
-          if (row.work_key && row.group_name === groupName) {
-            map[row.work_key] = row;
+          const tKey = makeTitleKey(row.title);
+          if (tKey && !tMap[tKey]) {
+            tMap[tKey] = row;
           }
         }
+
+        // 2차: 현재 접속한 모임에서 직접 등록한 표지로 덮어쓰기 (최우선)
+        for (const row of data as BookCoverRow[]) {
+          if (row.group_name !== groupName) continue;
+          if (row.work_key) {
+            map[row.work_key] = row;
+          }
+          const tKey = makeTitleKey(row.title);
+          if (tKey) {
+            tMap[tKey] = row;
+          }
+        }
+
         setCoversMap(map);
+        setTitleCoversMap(tMap);
       }
     } finally {
       setLoadingCovers(false);
@@ -194,10 +226,8 @@ export function BookshelfModal({
   const availableYears = useMemo(() => {
     const years = new Set<string>();
     for (const r of reviews) {
-      if (r.created_at) {
-        const y = r.created_at.slice(0, 4);
-        if (/^\d{4}$/.test(y)) years.add(y);
-      }
+      const y = getKstYear(r.created_at);
+      if (/^\d{4}$/.test(y) && parseInt(y, 10) >= 2026) years.add(y);
     }
     return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [reviews]);
@@ -212,7 +242,7 @@ export function BookshelfModal({
 
   const groupedWorks = useMemo(() => {
     const filtered = reviews.filter((r) => {
-      if (selectedYear !== "all" && (!r.created_at || !r.created_at.startsWith(selectedYear))) {
+      if (selectedYear !== "all" && getKstYear(r.created_at) !== selectedYear) {
         return false;
       }
       if (selectedMember !== "all" && r.user_name !== selectedMember) {
@@ -234,7 +264,8 @@ export function BookshelfModal({
 
     for (const r of filtered) {
       const key = makeWorkKey(r.title, r.author, r.genre);
-      const matchedCover = coversMap[key];
+      const tKey = makeTitleKey(r.title);
+      const matchedCover = coversMap[key] || titleCoversMap[tKey];
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
@@ -287,7 +318,17 @@ export function BookshelfModal({
     });
 
     return list;
-  }, [reviews, coversMap, groupName, selectedYear, selectedMember, selectedGenre, searchQuery, sortBy]);
+  }, [
+    reviews,
+    coversMap,
+    titleCoversMap,
+    groupName,
+    selectedYear,
+    selectedMember,
+    selectedGenre,
+    searchQuery,
+    sortBy,
+  ]);
 
   // 선반 줄(행) 단위로 분할
   const shelfRows = useMemo(() => {
