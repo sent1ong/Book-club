@@ -102,6 +102,15 @@ function parseRatingScore(rating: string | number | null | undefined): number {
 
 function getGenreBadgeStyle(genre: string): { bg: string; text: string; border: string } {
   const g = (genre || "").trim();
+  if (g === "영화") {
+    return { bg: "bg-[#fee2e2]", text: "text-[#991b1b]", border: "border-[#fca5a5]" };
+  }
+  if (g === "드라마") {
+    return { bg: "bg-[#cffafe]", text: "text-[#155e75]", border: "border-[#67e8f9]" };
+  }
+  if (g === "애니메이션") {
+    return { bg: "bg-[#fce7f3]", text: "text-[#9d174d]", border: "border-[#f9a8d4]" };
+  }
   if (g.includes("웹소설") || g.includes("소설")) {
     return { bg: "bg-[#e8f0fe]", text: "text-[#174ea6]", border: "border-[#c2d7fa]" };
   }
@@ -116,6 +125,9 @@ function getGenreBadgeStyle(genre: string): { bg: string; text: string; border: 
 
 function getFallbackCoverColor(genre: string): string {
   const g = (genre || "").trim();
+  if (g === "영화") return "from-[#7f1d1d] to-[#dc2626]";
+  if (g === "드라마") return "from-[#164e63] to-[#0891b2]";
+  if (g === "애니메이션") return "from-[#831843] to-[#db2777]";
   if (g.includes("웹소설") || g.includes("소설")) return "from-[#1e3a8a] to-[#3b82f6]";
   if (g.includes("웹툰") || g.includes("만화")) return "from-[#881337] to-[#e11d48]";
   if (g.includes("오디오") || g.includes("드씨")) return "from-[#4c1d95] to-[#8b5cf6]";
@@ -141,10 +153,10 @@ export function BookshelfModal({
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedMember, setSelectedMember] = useState<string>("all");
   const [selectedGenre, setSelectedGenre] = useState<string>("all");
-  const [sortBy, setSortBy] = useState<"latest" | "rating" | "title" | "missing">("latest");
+  const [sortBy, setSortBy] = useState<"latest" | "oldest" | "rating" | "title" | "missing">("latest");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // 한 줄(선반)당 책 권수 반응형 계산
+  // 한 줄(선반)당 작품 수 반응형 계산
   const [colsPerShelf, setColsPerShelf] = useState(4);
 
   useEffect(() => {
@@ -184,7 +196,7 @@ export function BookshelfModal({
       if (!error && Array.isArray(data)) {
         const map: Record<string, BookCoverRow> = {};
 
-        // 1차: 다른 모임의 공용 표지 먼저 채우기 (제목::작가::장르 일치 시)
+        // 1차: 다른 모임의 공용 표지 먼저 채우기 (제목::작가·감독::장르 일치 시)
         for (const row of data as BookCoverRow[]) {
           if (row.group_name !== groupName && row.work_key && !map[row.work_key]) {
             map[row.work_key] = row;
@@ -291,6 +303,9 @@ export function BookshelfModal({
     const list = Array.from(map.values());
 
     list.sort((a, b) => {
+      if (sortBy === "oldest") {
+        return a.latestDate.localeCompare(b.latestDate);
+      }
       if (sortBy === "missing") {
         const aMissing = a.coverUrl ? 1 : 0;
         const bMissing = b.coverUrl ? 1 : 0;
@@ -489,8 +504,8 @@ export function BookshelfModal({
         {/* 타이틀 바 */}
         <div className="desktop-titlebar win-title flex justify-between items-center px-2 py-1 bg-gradient-to-r from-[#000080] via-[#1084d0] to-[#000080] text-white font-bold text-xs select-none">
           <span className="flex items-center gap-1.5">
-            <span>📚</span>
-            <span>BOOKSHELF.exe - 작품 표지 도감</span>
+            <span>🗃️</span>
+            <span>ARCHIVE.exe - 작품 표지 도감</span>
           </span>
           <button
             type="button"
@@ -551,7 +566,8 @@ export function BookshelfModal({
             onChange={(e) => setSortBy(e.target.value as any)}
             className="win-inset bg-white px-2 py-1 text-xs font-bold"
           >
-            <option value="latest">정렬: 최신 완독순</option>
+            <option value="latest">정렬: 최신 감상순</option>
+            <option value="oldest">정렬: 오래된 감상순</option>
             <option value="rating">정렬: 별점 높은순</option>
             <option value="title">정렬: 제목 가나다순</option>
             <option value="missing">정렬: 표지 미등록 우선</option>
@@ -561,12 +577,12 @@ export function BookshelfModal({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="작품명·작가 검색..."
+            placeholder="작품명·작가/감독 검색..."
             className="win-inset bg-white px-2 py-1 text-xs flex-1 min-w-[130px]"
           />
         </div>
 
-        {/* 진짜 책장 선반 그리드 본문 */}
+        {/* 선반 그리드 본문 */}
         <div
           className="flex-1 overflow-y-auto pt-5 pb-8 px-2 sm:px-6 win-inset"
           style={{
@@ -575,7 +591,7 @@ export function BookshelfModal({
         >
           {loadingCovers && groupedWorks.length === 0 ? (
             <div className="py-20 text-center text-xs font-bold text-gray-600">
-              책장 데이터를 불러오는 중...
+              보관함 데이터를 불러오는 중...
             </div>
           ) : groupedWorks.length === 0 ? (
             <div className="py-20 text-center text-xs font-bold text-gray-600">
@@ -585,7 +601,7 @@ export function BookshelfModal({
             <div className="space-y-7 sm:space-y-9">
               {shelfRows.map((row, rowIdx) => (
                 <div key={rowIdx} className="relative">
-                  {/* 선반 위에 나란히 서 있는 책 줄 */}
+                  {/* 선반 위에 나란히 서 있는 작품 줄 */}
                   <div
                     className="grid gap-3 sm:gap-5 px-3 sm:px-5 items-end relative z-10"
                     style={{
@@ -618,7 +634,7 @@ export function BookshelfModal({
                         );
                       }
 
-                      // 2) 표지 등록 전: 쉽게 알아보고 등록할 수 있도록 장르/제목/작가/등록버튼 표시
+                      // 2) 표지 등록 전: 쉽게 알아보고 등록할 수 있도록 장르/제목/작가·감독/등록버튼 표시
                       const badge = getGenreBadgeStyle(work.genre);
                       const fallbackGradient = getFallbackCoverColor(work.genre);
                       return (
@@ -669,9 +685,9 @@ export function BookshelfModal({
                               </button>
                             </div>
 
-                            {/* 하단 작가명 띠 */}
+                            {/* 하단 작가/감독명 띠 */}
                             <div className="px-1.5 py-0.5 bg-[#f7f4eb] border-t border-[#e2dccb] text-[9px] sm:text-[10px] text-gray-700 font-semibold text-center truncate shrink-0">
-                              {work.author || "작가 미상"}
+                              {work.author || "작가/감독 미상"}
                             </div>
                           </div>
                         </div>
@@ -724,7 +740,7 @@ export function BookshelfModal({
         </div>
       </div>
 
-      {/* 📖 작품 상세 리뷰 모달 (표지 클릭 시 모든 정보 & 표지 수정 통합) */}
+      {/* ✨ 작품 상세 리뷰 모달 (표지 클릭 시 모든 정보 & 표지 수정 통합) */}
       {activeDetailWork && (
         <div
           onClick={() => setDetailWorkKey(null)}
@@ -736,7 +752,7 @@ export function BookshelfModal({
           >
             <div className="win-title flex justify-between items-center px-2 py-1 bg-[#000080] text-white font-bold text-xs">
               <span className="truncate">
-                📖 {activeDetailWork.title} [{activeDetailWork.genre}]
+                ✨ {activeDetailWork.title} [{activeDetailWork.genre}]
               </span>
               <button
                 type="button"
@@ -768,7 +784,10 @@ export function BookshelfModal({
                     {activeDetailWork.title}
                   </h3>
                   <p className="text-xs text-gray-600">
-                    작가: {activeDetailWork.author || "미상"}
+                    {["영화", "드라마", "애니메이션"].includes(activeDetailWork.genre)
+                      ? "감독/작가"
+                      : "작가"}
+                    : {activeDetailWork.author || "미상"}
                   </p>
                   <p className="text-xs font-bold text-amber-600">
                     평균 별점:{" "}
@@ -878,7 +897,7 @@ export function BookshelfModal({
                     )}
                   </div>
                   <div className="px-2 py-0.5 text-[9px] text-gray-700 text-center border-t border-gray-300 truncate">
-                    {editingWork.author || "작가 미상"}
+                    {editingWork.author || "작가/감독 미상"}
                   </div>
                 </div>
               </div>
