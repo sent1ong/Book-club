@@ -3714,22 +3714,14 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                               })
                             }
                             title="클릭하여 표지 크게 보기"
-                            className="group relative w-[48px] h-[68px] shrink-0 bg-[#c0c0c0] win-outset p-0.5 overflow-hidden cursor-pointer flex items-center justify-center"
+                            className="w-[46px] h-[66px] shrink-0 bg-[#faf8f2] border border-gray-400 shadow-xs overflow-hidden cursor-pointer flex items-center justify-center"
                           >
                             <img
                               src={matchedCoverUrl}
                               alt={`${book.title} 표지`}
                               loading="lazy"
-                              className="w-full h-full object-cover block bg-gray-100"
+                              className="w-full h-full object-cover block"
                             />
-                            <span
-                              aria-hidden="true"
-                              className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-[#c0c0c0] border border-black flex items-center justify-center shadow"
-                            >
-                              <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true">
-                                <path d="M4 1V7M1 4H7" stroke="#000000" strokeWidth="1.6" strokeLinecap="square" />
-                              </svg>
-                            </span>
                           </button>
                       
                         ) : (
