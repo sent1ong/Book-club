@@ -4624,9 +4624,11 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   placeholder="제목 입력"
                 />
               </div>
-              <div className="min-w-0">
+                <div className="min-w-0">
                 <label className="block text-[11px] font-bold text-gray-800 mb-0.5">
-                  AUTHOR (작가)
+                  {["영화", "드라마", "애니메이션"].includes(formData.genre)
+                    ? "DIRECTOR / WRITER (감독/작가)"
+                    : "AUTHOR (작가)"}
                 </label>
                 <input
                   type="text"
@@ -4635,7 +4637,11 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     setFormData({ ...formData, author: e.target.value })
                   }
                   className="w-full p-1.5 text-xs bg-white win-inset outline-none"
-                  placeholder="작가 이름"
+                  placeholder={
+                    ["영화", "드라마", "애니메이션"].includes(formData.genre)
+                      ? "감독 또는 작가 이름"
+                      : "작가 이름"
+                  }
                 />
               </div>
               </div>
