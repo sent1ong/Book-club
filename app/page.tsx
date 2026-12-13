@@ -291,6 +291,9 @@ const BOOK_GENRES = [
   "만화",
   "웹툰",
   "오디오드라마",
+  "영화",
+  "드라마",
+  "애니메이션",
   "팬픽",
   "사회/과학",
   "수필",
@@ -3753,7 +3756,13 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                                   ? "💭 "
                                   : book.genre === "오디오드라마"
                                     ? "🎧 "
-                                    : "📖 "}
+                                    : book.genre === "영화"
+                                      ? "🎬 "
+                                      : book.genre === "드라마"
+                                        ? "📺 "
+                                        : book.genre === "애니메이션"
+                                          ? "🎞️ "
+                                          : "📖 "}
                               {<Highlight text={book.title} query={searchQuery} />}
                             </span>
                             {newBadgeNow !== null &&
@@ -4417,7 +4426,20 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
               </p>
               {openWindow === "jukebox" && (
                 <p className="text-gray-600 truncate">
-                  📚 {jukeboxActive.title} · {jukeboxActive.user_name}
+                  {jukeboxActive.genre === "웹툰"
+                    ? "📱 "
+                    : jukeboxActive.genre === "만화"
+                      ? "💭 "
+                      : jukeboxActive.genre === "오디오드라마"
+                        ? "🎧 "
+                        : jukeboxActive.genre === "영화"
+                          ? "🎬 "
+                          : jukeboxActive.genre === "드라마"
+                            ? "📺 "
+                            : jukeboxActive.genre === "애니메이션"
+                              ? "🎞️ "
+                              : "📖 "}
+                  {jukeboxActive.title} · {jukeboxActive.user_name}
                 </p>
               )}
             </div>
@@ -4471,7 +4493,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   type="search"
                   value={jukeboxSearch}
                   onChange={(e) => setJukeboxSearch(e.target.value)}
-                  placeholder="곡명 · 아티스트 · 책 · 작성자"
+                  placeholder="곡명 · 아티스트 · 작 · 작성자"
                   aria-label="OST 검색"
                   className="min-w-0 flex-1 bg-white win-inset px-2 py-1.5 text-xs outline-none"
                 />
@@ -4520,7 +4542,20 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                         {song.ost_title} — {song.ost_artist}
                       </p>
                       <p className="mt-1 text-[10px] text-gray-600 break-words">
-                        📚 {song.title} · {song.user_name}
+                        {song.genre === "웹툰"
+                          ? "📱 "
+                          : song.genre === "만화"
+                            ? "💭 "
+                            : song.genre === "오디오드라마"
+                              ? "🎧 "
+                              : song.genre === "영화"
+                                ? "🎬 "
+                                : song.genre === "드라마"
+                                  ? "📺 "
+                                  : song.genre === "애니메이션"
+                                    ? "🎞️ "
+                                    : "📖 "}
+                        {song.title} · {song.user_name}
                       </p>
                     </button>
                   ))
@@ -4620,6 +4655,9 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     <option>만화</option>
                     <option>웹툰</option>
                     <option>오디오드라마</option>
+                    <option>영화</option>
+                    <option>드라마</option>
+                    <option>애니메이션</option>
                     <option>팬픽</option>
                     <option>사회/과학</option>
                     <option>수필</option>
@@ -5315,7 +5353,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                       >
                         <span>{c.user_name}</span>
                         <span className="text-[#000080] truncate max-w-[150px] underline">
-                          {targetBook ? targetBook.title : "삭제된 도서"}
+                          {targetBook ? targetBook.title : "삭제된 작품"}
                         </span>
                       </button>
 
