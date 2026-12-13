@@ -4625,9 +4625,9 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 />
               </div>
                 <div className="min-w-0">
-                <label className="block text-[11px] font-bold text-gray-800 mb-0.5">
+                <label className="block text-[11px] font-bold text-gray-800 mb-0.5 truncate">
                   {["영화", "드라마", "애니메이션"].includes(formData.genre)
-                    ? "DIRECTOR / WRITER (감독/작가)"
+                    ? "DIRECTOR (감독/작가)"
                     : "AUTHOR (작가)"}
                 </label>
                 <input
@@ -4639,7 +4639,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   className="w-full p-1.5 text-xs bg-white win-inset outline-none"
                   placeholder={
                     ["영화", "드라마", "애니메이션"].includes(formData.genre)
-                      ? "감독 또는 작가 이름"
+                      ? "감독/작가 입력"
                       : "작가 이름"
                   }
                 />
