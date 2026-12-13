@@ -43,6 +43,7 @@ import { systemSound } from "./desktop/sounds";
 import { PetNameplate } from "./pets/Nameplate";
 import { PetDiary, PetPopup } from "./pets/PetDiary";
 import { useSecretNote } from "./pets/useSecretNote";
+import { BookshelfModal } from "./bookshelf/BookshelfModal";
 import { isPetNight, NIGHT_LINES } from "./pets/secrets";
 import { petMemory } from "./pets/memoryCache";
 import { cachedPet, loadPetSnapshot, loadPetGenerations, type PetSnapshot } from "./pets/petData";
@@ -303,6 +304,7 @@ const APP_LIST: AppItem[] = [
   { id: "book-add", name: "기록하기", icon: "/icons/book-add.png" },
   { id: "comments", name: "댓글", icon: "/icons/comments.png" },
   { id: "goals", name: "목표 트래커", icon: "/icons/goals.png" },
+  { id: "bookshelf", name: "작품 도감", icon: "/icons/collector.png" },
   { id: "pets", name: "펫 돌보기", icon: "/icons/pets.png" },
   { id: "jukebox", name: "주크박스", icon: "/icons/music.png" },
   { id: "genre", name: "장르 분석", icon: "/icons/chart-pie.png" },
@@ -6746,6 +6748,20 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
           </div>
         </div>
       )}
+
+        {/* 📚 작품 표지 도감 (BOOKSHELF.exe) */}
+      <BookshelfModal
+        open={openWindow === "bookshelf"}
+        onClose={() => setOpenWindow(null)}
+        groupName={groupName}
+        reviews={reviews}
+        userList={userList}
+        currentUser={selectedUser}
+        compressAndUploadPhoto={compressAndUploadPhoto}
+        deleteUploadedPhoto={deleteUploadedPhoto}
+        onJumpToReview={(id) => jumpToReview(id, "review")}
+        playSound={playRetroDing}
+      />
 
       {/* 📢 강제 영업소 (SALES.exe) */}
       {openWindow === "sales" && (
