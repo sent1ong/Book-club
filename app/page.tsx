@@ -4493,7 +4493,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   type="search"
                   value={jukeboxSearch}
                   onChange={(e) => setJukeboxSearch(e.target.value)}
-                  placeholder="곡명 · 아티스트 · 작 · 작성자"
+                  placeholder="곡명 · 아티스트 · 작품 · 작성자"
                   aria-label="OST 검색"
                   className="min-w-0 flex-1 bg-white win-inset px-2 py-1.5 text-xs outline-none"
                 />
