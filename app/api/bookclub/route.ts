@@ -240,7 +240,10 @@ export async function POST(request: NextRequest) {
     else if (plan.action === "update") query = query.update(plan.rows[0]);
     else query = query.delete();
     // Always inject server-authorized group, including requests that filter only by id.
-    if (!["insert", "upsert"].includes(plan.action))
+    if (
+      !["insert", "upsert"].includes(plan.action) &&
+      !(plan.table === "book_covers" && plan.action === "select")
+    )
       query = query.eq("group_name", group);
     for (const filter of plan.filters) {
       if (filter.op === "not")
