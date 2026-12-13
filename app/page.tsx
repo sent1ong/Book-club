@@ -43,7 +43,7 @@ import { systemSound } from "./desktop/sounds";
 import { PetNameplate } from "./pets/Nameplate";
 import { PetDiary, PetPopup } from "./pets/PetDiary";
 import { useSecretNote } from "./pets/useSecretNote";
-import { BookshelfModal } from "./bookshelf/BookshelfModal";
+import { BookshelfModal, makeWorkKey } from "./bookshelf/BookshelfModal";
 import { isPetNight, NIGHT_LINES } from "./pets/secrets";
 import { petMemory } from "./pets/memoryCache";
 import { cachedPet, loadPetSnapshot, loadPetGenerations, type PetSnapshot } from "./pets/petData";
@@ -2171,6 +2171,153 @@ const availableReviewYears = React.useMemo(() => {
     }
   }, [showAllPlans, openWindow, fetchReadingPlans, fetchReviews]);
 
+  // 📚 책 표지 연동 상태 (도감 book_covers와 실시간 동기화)
+  const [bookCoversMap, setBookCoversMap] = useState<
+    Record<string, { cover_url: string; group_name: string }>
+  >({});
+  const [enlargedCover, setEnlargedCover] = useState<{
+    url: string;
+    title: string;
+    genre: string;
+    author: string;
+    workKey: string;
+  } | null>(null);
+  const [coverRegTarget, setCoverRegTarget] = useState<{
+    workKey: string;
+    title: string;
+    author: string;
+    genre: string;
+    existingUrl?: string;
+  } | null>(null);
+  const [coverUrlInput, setCoverUrlInput] = useState("");
+  const [coverPreviewFile, setCoverPreviewFile] = useState<File | null>(null);
+  const [coverPreviewBlobUrl, setCoverPreviewBlobUrl] = useState<string | null>(null);
+  const [coverSaving, setCoverSaving] = useState(false);
+  const coverFileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const fetchBookCovers = React.useCallback(async () => {
+    if (!groupName) return;
+    const { data, error } = await supabase
+      .from("book_covers")
+      .select("group_name, work_key, cover_url")
+      .order("updated_at", { ascending: false })
+      .range(0, 999);
+
+    if (!error && Array.isArray(data)) {
+      const map: Record<string, { cover_url: string; group_name: string }> = {};
+      for (const row of data) {
+        if (row.group_name !== groupName && row.work_key && !map[row.work_key]) {
+          map[row.work_key] = { cover_url: row.cover_url, group_name: row.group_name };
+        }
+      }
+      for (const row of data) {
+        if (row.group_name === groupName && row.work_key) {
+          map[row.work_key] = { cover_url: row.cover_url, group_name: row.group_name };
+        }
+      }
+      setBookCoversMap(map);
+    }
+  }, [groupName]);
+
+  useEffect(() => {
+    void fetchBookCovers();
+  }, [fetchBookCovers]);
+
+  const openCoverRegModal = (target: {
+    workKey: string;
+    title: string;
+    author: string;
+    genre: string;
+    existingUrl?: string;
+  }) => {
+    setCoverRegTarget(target);
+    setCoverUrlInput(target.existingUrl || "");
+    setCoverPreviewFile(null);
+    if (coverPreviewBlobUrl) {
+      URL.revokeObjectURL(coverPreviewBlobUrl);
+      setCoverPreviewBlobUrl(null);
+    }
+  };
+
+  const closeCoverRegModal = () => {
+    setCoverRegTarget(null);
+    setCoverUrlInput("");
+    setCoverPreviewFile(null);
+    if (coverPreviewBlobUrl) {
+      URL.revokeObjectURL(coverPreviewBlobUrl);
+      setCoverPreviewBlobUrl(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!coverRegTarget) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith("image/")) {
+          const file = items[i].getAsFile();
+          if (file) {
+            e.preventDefault();
+            setCoverPreviewFile(file);
+            if (coverPreviewBlobUrl) URL.revokeObjectURL(coverPreviewBlobUrl);
+            setCoverPreviewBlobUrl(URL.createObjectURL(file));
+            setCoverUrlInput("");
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+  }, [coverRegTarget, coverPreviewBlobUrl]);
+
+  const handleSaveFeedCover = async () => {
+    if (!coverRegTarget) return;
+    const trimmedUrl = coverUrlInput.trim();
+    if (!coverPreviewFile && !trimmedUrl) {
+      alert("이미지를 붙여넣기(Ctrl+V)하거나 파일을 선택하거나 이미지 주소를 입력해 주세요.");
+      return;
+    }
+    setCoverSaving(true);
+    try {
+      let finalUrl = trimmedUrl;
+      if (coverPreviewFile) {
+        finalUrl = await compressAndUploadPhoto(groupName, coverPreviewFile);
+      }
+      const prev = bookCoversMap[coverRegTarget.workKey];
+      const prevOwnUrl = prev?.group_name === groupName ? prev.cover_url : undefined;
+
+      const { error } = await supabase.from("book_covers").upsert(
+        {
+          group_name: groupName,
+          work_key: coverRegTarget.workKey,
+          title: coverRegTarget.title,
+          author: coverRegTarget.author,
+          genre: coverRegTarget.genre,
+          cover_url: finalUrl,
+          updated_by: selectedUser !== "전체" ? selectedUser : "멤버",
+        },
+        { onConflict: "group_name,work_key" },
+      );
+
+      if (error) {
+        alert("표지 저장 실패: " + error.message);
+        return;
+      }
+      if (prevOwnUrl && prevOwnUrl !== finalUrl) {
+        void deleteUploadedPhoto(groupName, prevOwnUrl);
+      }
+      playRetroDing?.();
+      await fetchBookCovers();
+      closeCoverRegModal();
+    } catch (err: any) {
+      alert("표지 업로드 중 오류: " + (err?.message || ""));
+    } finally {
+      setCoverSaving(false);
+    }
+  };
+
   const fetchGoals = async () => {
     const { data, error } = await supabase
       .from("goals")
@@ -3534,13 +3681,16 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   )}
                 </div>
               ) : (
-                displayedReviews.map((book) => {
+        displayedReviews.map((book) => {
                   const bookComments = commentIndex.get(book.id) || [];
                   const isOpen = openCommentBookId === book.id;
 
                   // 📚 같은 작품에 다른 모임원이 남긴 리뷰
                   const sameBookReviews = sameBookIndex.get(book.id) || [];
 
+                  // 🖼️ 도감 등록 표지 매칭
+                  const workKey = makeWorkKey(book.title, book.author || "", book.genre || "기타");
+                  const matchedCoverUrl = bookCoversMap[workKey]?.cover_url;
 
                   return (
                     <div
@@ -3548,58 +3698,109 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                       id={"review-" + book.id}
                       className="bg-white p-2.5 win-outset text-xs"
                     >
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-1 mb-1.5">
-                        <div className="flex flex-wrap items-center gap-1 min-w-0 break-words [overflow-wrap:anywhere]">
-                          <span className="font-bold text-[#000080] text-sm">
-                            {book.genre === "웹툰"
-                              ? "📱 "
-                              : book.genre === "만화"
-                                ? "💭 "
-                                : book.genre === "오디오드라마"
-                                  ? "🎧 "
-                                  : "📖 "}
-                            {<Highlight text={book.title} query={searchQuery} />}
-                          </span>
-                          {newBadgeNow !== null &&
-                            book.created_at &&
-                            Number.isFinite(Date.parse(book.created_at)) &&
-                            newBadgeNow >= Date.parse(book.created_at) &&
-                            newBadgeNow - Date.parse(book.created_at) <
-                              24 * 60 * 60 * 1000 && (
-                              <span className="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 leading-none rounded-sm">
-                                NEW
+                      {/* 상단 헤더: 좌측 표지 슬롯 + 우측 작품 정보 */}
+                      <div className="flex items-start gap-2.5 mb-1.5">
+                        {matchedCoverUrl ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEnlargedCover({
+                                url: matchedCoverUrl,
+                                title: book.title,
+                                genre: book.genre || "기타",
+                                author: book.author || "",
+                                workKey,
+                              })
+                            }
+                            title="클릭하여 표지 크게 보기"
+                            className="group relative w-[46px] h-[66px] shrink-0 bg-[#faf8f2] border border-gray-400 shadow-xs overflow-hidden cursor-pointer flex items-center justify-center"
+                          >
+                            <img
+                              src={matchedCoverUrl}
+                              alt={`${book.title} 표지`}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-black/65 text-white text-[9px] flex items-center justify-center opacity-85 group-hover:opacity-100"
+                            >
+                              +
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCoverRegModal({
+                                workKey,
+                                title: book.title,
+                                author: book.author || "",
+                                genre: book.genre || "기타",
+                              })
+                            }
+                            title="클릭하여 책 표지 등록하기"
+                            className="w-[46px] h-[66px] shrink-0 bg-[#f4f4f6] hover:bg-[#e8ecf4] border border-dashed border-gray-400 hover:border-[#000080] text-gray-500 hover:text-[#000080] flex flex-col items-center justify-center text-center px-0.5 leading-[1.15] text-[9px] font-bold cursor-pointer transition-colors"
+                          >
+                            <span>표지</span>
+                            <span>이미지</span>
+                            <span>없음</span>
+                          </button>
+                        )}
+
+                        <div className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-1">
+                          <div className="flex flex-wrap items-center gap-1 min-w-0 break-words [overflow-wrap:anywhere]">
+                            <span className="font-bold text-[#000080] text-sm">
+                              {book.genre === "웹툰"
+                                ? "📱 "
+                                : book.genre === "만화"
+                                  ? "💭 "
+                                  : book.genre === "오디오드라마"
+                                    ? "🎧 "
+                                    : "📖 "}
+                              {<Highlight text={book.title} query={searchQuery} />}
+                            </span>
+                            {newBadgeNow !== null &&
+                              book.created_at &&
+                              Number.isFinite(Date.parse(book.created_at)) &&
+                              newBadgeNow >= Date.parse(book.created_at) &&
+                              newBadgeNow - Date.parse(book.created_at) <
+                                24 * 60 * 60 * 1000 && (
+                                <span className="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 leading-none rounded-sm">
+                                  NEW
+                                </span>
+                              )}
+                            <ShelfBadge picks={workShelfPicks.get(String(book.id))} />
+                            {book.is_favorite && (
+                              <span className="bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs px-1 rounded">
+                                👑 인생작
                               </span>
                             )}
-                          <ShelfBadge picks={workShelfPicks.get(String(book.id))} />
-                          {book.is_favorite && (
-                            <span className="bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs px-1 rounded">
-                              👑 인생작
+                            {book.is_revisit && (
+                              <span className="bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs px-1 rounded">
+                                🔁 재주행
+                              </span>
+                            )}
+                            {fulfilledReviewIds.has(book.id) && (
+                              <span className="bg-green-100 text-green-800 border border-green-400 font-bold text-xs px-1 rounded">
+                                📌 예고 이행!
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-amber-600 font-bold text-xs whitespace-nowrap tracking-wider shrink-0">
+                            {book.rating}
+                          </span>
+                          <div className="text-gray-600 text-xs leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
+                            {book.author ? <><Highlight text={book.author} query={searchQuery} /> · </> : ""}
+                            {book.genre} |{" "}
+                            <span className="font-bold text-gray-800">
+                              {book.user_name}
                             </span>
-                          )}
-                          {book.is_revisit && (
-                            <span className="bg-sky-100 text-sky-900 border border-sky-300 font-bold text-xs px-1 rounded">
-                              🔁 재주행
-                            </span>
-                          )}
-                          {fulfilledReviewIds.has(book.id) && (
-                            <span className="bg-green-100 text-green-800 border border-green-400 font-bold text-xs px-1 rounded">
-                              📌 예고 이행!
-                            </span>
-                          )}
+                          </div>
+                          <ReviewCreatedDate value={book.created_at} trusted />
                         </div>
-                        <span className="text-amber-600 font-bold text-xs whitespace-nowrap tracking-wider shrink-0">
-                          {book.rating}
-                        </span>
-                        <div className="text-gray-600 text-xs leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
-                        {book.author ? <><Highlight text={book.author} query={searchQuery} /> · </> : ""}
-                        {book.genre} |{" "}
-                        <span className="font-bold text-gray-800">
-                          {book.user_name}
-                        </span>
-                        </div>
-                        <ReviewCreatedDate value={book.created_at} trusted />
                       </div>
-
+                      
                       {book.target_member && (
                         <div className="mt-1 mb-1.5 flex flex-wrap gap-1">
                           {book.target_member
@@ -6750,10 +6951,13 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
         </div>
       )}
 
-        {/* 📚 작품 표지 도감 (BOOKSHELF.exe) */}
+      {/* 📚 작품 표지 도감 (BOOKSHELF.exe) */}
       <BookshelfModal
         open={openWindow === "bookshelf"}
-        onClose={() => setOpenWindow(null)}
+        onClose={() => {
+          setOpenWindow(null);
+          void fetchBookCovers();
+        }}
         groupName={groupName}
         reviews={reviews}
         userList={userList}
@@ -6763,6 +6967,186 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
         onJumpToReview={(id) => jumpToReview(id, "review")}
         playSound={playRetroDing}
       />
+
+      {/* 🔍 책 표지 크게 보기 모달 */}
+      {enlargedCover && (
+        <div
+          onClick={() => setEnlargedCover(null)}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/75 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="win-box bg-[#c0c0c0] p-1 max-w-sm w-full flex flex-col shadow-2xl"
+          >
+            <div className="win-title flex justify-between items-center px-2 py-1 bg-[#000080] text-white font-bold text-xs">
+              <span className="truncate">
+                📖 {enlargedCover.title} [{enlargedCover.genre}]
+              </span>
+              <button
+                type="button"
+                onClick={() => setEnlargedCover(null)}
+                className="win-btn px-1.5 py-0.5 text-black font-bold text-xs"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-3 bg-[#222] flex items-center justify-center">
+              <img
+                src={enlargedCover.url}
+                alt={enlargedCover.title}
+                className="max-h-[65vh] w-auto object-contain shadow-lg"
+              />
+            </div>
+            <div className="px-2.5 py-1.5 bg-[#c0c0c0] flex justify-between items-center text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = enlargedCover;
+                  setEnlargedCover(null);
+                  openCoverRegModal({
+                    workKey: target.workKey,
+                    title: target.title,
+                    author: target.author,
+                    genre: target.genre,
+                    existingUrl: target.url,
+                  });
+                }}
+                className="win-btn px-2.5 py-1 font-bold text-xs"
+              >
+                🖼️ 표지 변경
+              </button>
+              <button
+                type="button"
+                onClick={() => setEnlargedCover(null)}
+                className="win-btn px-4 py-1 font-bold text-xs"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 🖼️ 피드에서 바로 표지 등록/변경 모달 */}
+      {coverRegTarget && (
+        <div
+          onClick={closeCoverRegModal}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-3"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="win-box w-full max-w-md bg-[#c0c0c0] p-1 flex flex-col shadow-2xl"
+          >
+            <div className="win-title flex justify-between items-center px-2 py-1 bg-[#000080] text-white font-bold text-xs">
+              <span className="truncate">
+                🖼️ 표지 등록 - {coverRegTarget.title} ({coverRegTarget.genre})
+              </span>
+              <button
+                type="button"
+                onClick={closeCoverRegModal}
+                className="win-btn px-1.5 py-0.5 text-black font-bold text-xs"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3 bg-[#c0c0c0] space-y-3 text-xs">
+              <div className="p-2 bg-yellow-50 border border-yellow-300 text-[11px] text-amber-950 leading-relaxed">
+                💡 등록한 표지는 <b>공동책장(도감)</b>과 자동으로 연동됩니다. 표지 이미지를 복사한 뒤 이 창에서 바로 <b>Ctrl+V</b>를 눌러주세요!
+              </div>
+
+              <div className="flex justify-center">
+                <div className="w-36 aspect-[2/3] bg-[#faf8f2] border-2 border-[#b8b09c] flex flex-col shadow">
+                  <div className="px-2 py-0.5 text-[9px] font-bold bg-gray-200 text-gray-800 truncate">
+                    {coverRegTarget.genre}
+                  </div>
+                  <div className="flex-1 flex items-center justify-center p-1.5 bg-[#f2eee3] overflow-hidden">
+                    {coverPreviewBlobUrl || coverUrlInput.trim() ? (
+                      <img
+                        src={coverPreviewBlobUrl || coverUrlInput.trim()}
+                        alt="미리보기"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-gray-400 text-center px-2">
+                        Ctrl+V 붙여넣기 또는 파일 선택
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-2 py-0.5 text-[9px] text-gray-700 text-center border-t border-gray-300 truncate">
+                    {coverRegTarget.author || "작가 미상"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <input
+                  ref={coverFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setCoverPreviewFile(file);
+                    if (coverPreviewBlobUrl) URL.revokeObjectURL(coverPreviewBlobUrl);
+                    setCoverPreviewBlobUrl(URL.createObjectURL(file));
+                    setCoverUrlInput("");
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => coverFileInputRef.current?.click()}
+                  className="win-btn px-3 py-1 font-bold text-xs w-full"
+                >
+                  📁 이미지 파일 선택
+                </button>
+
+                <div>
+                  <label className="block text-[11px] font-bold mb-1">
+                    또는 이미지 주소(URL) 직접 입력:
+                  </label>
+                  <input
+                    type="text"
+                    value={coverUrlInput}
+                    onChange={(e) => {
+                      setCoverUrlInput(e.target.value);
+                      if (e.target.value.trim()) {
+                        setCoverPreviewFile(null);
+                        if (coverPreviewBlobUrl) {
+                          URL.revokeObjectURL(coverPreviewBlobUrl);
+                          setCoverPreviewBlobUrl(null);
+                        }
+                      }
+                    }}
+                    placeholder="https://..."
+                    className="win-inset bg-white w-full px-2 py-1 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-1.5 pt-2 border-t border-gray-400">
+                <button
+                  type="button"
+                  disabled={coverSaving}
+                  onClick={closeCoverRegModal}
+                  className="win-btn px-3 py-1 text-xs font-bold"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  disabled={coverSaving}
+                  onClick={handleSaveFeedCover}
+                  className="win-btn px-4 py-1 text-xs font-bold text-[#000080]"
+                >
+                  {coverSaving ? "저장 중..." : "저장하기"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 📢 강제 영업소 (SALES.exe) */}
       {openWindow === "sales" && (
