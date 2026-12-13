@@ -409,7 +409,7 @@ export function BookshelfModal({
         <div className="desktop-titlebar win-title flex justify-between items-center px-2 py-1 bg-gradient-to-r from-[#000080] via-[#1084d0] to-[#000080] text-white font-bold text-xs select-none">
           <span className="flex items-center gap-1.5">
             <span>📚</span>
-            <span>BOOKSHELF.exe - 작품 표지 도감 (민음사 에디션 뷰)</span>
+            <span>BOOKSHELF.exe - 작품 표지 도감 </span>
           </span>
           <button
             type="button"
