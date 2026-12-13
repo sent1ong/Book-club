@@ -67,14 +67,12 @@ function parseRatingScore(rating: string | number | null | undefined): number {
   const str = String(rating).trim();
   if (!str) return 0;
 
-  // 1) "4.5" 또는 "4.5점"처럼 숫자가 포함된 경우
   const numMatch = str.match(/\d+(\.\d+)?/);
   if (numMatch) {
     const val = parseFloat(numMatch[0]);
     if (!Number.isNaN(val) && val > 0) return val;
   }
 
-  // 2) "★★★★☆", "★★★★★" 등 별 기호로 저장된 경우
   const fullStars = (str.match(/★/g) || []).length;
   const halfStars = (str.match(/[½⯪]/g) || []).length * 0.5;
   if (fullStars > 0 || halfStars > 0) {
@@ -128,7 +126,22 @@ export function BookshelfModal({
   const [sortBy, setSortBy] = useState<"latest" | "rating" | "title" | "missing">("latest");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // 작품 상세 보기 모달
+  // 한 줄(선반)당 책 권수 반응형 계산
+  const [colsPerShelf, setColsPerShelf] = useState(4);
+
+  useEffect(() => {
+    const updateCols = () => {
+      const w = window.innerWidth;
+      if (w < 480) setColsPerShelf(3);
+      else if (w < 768) setColsPerShelf(4);
+      else setColsPerShelf(5);
+    };
+    updateCols();
+    window.addEventListener("resize", updateCols);
+    return () => window.removeEventListener("resize", updateCols);
+  }, []);
+
+  // 작품 상세 모달
   const [detailWorkKey, setDetailWorkKey] = useState<string | null>(null);
 
   // 표지 등록/수정 서브 모달
@@ -152,13 +165,11 @@ export function BookshelfModal({
 
       if (!error && Array.isArray(data)) {
         const map: Record<string, BookCoverRow> = {};
-        // 1차: 다른 모임의 공용 표지 먼저 채우기
         for (const row of data as BookCoverRow[]) {
           if (row.work_key && row.group_name !== groupName && !map[row.work_key]) {
             map[row.work_key] = row;
           }
         }
-        // 2차: 현재 접속한 모임에서 직접 등록한 표지로 덮어쓰기 (최우선)
         for (const row of data as BookCoverRow[]) {
           if (row.work_key && row.group_name === groupName) {
             map[row.work_key] = row;
@@ -180,7 +191,6 @@ export function BookshelfModal({
     }
   }, [open, groupName]);
 
-  // 사용 가능한 연도 및 장르 추출
   const availableYears = useMemo(() => {
     const years = new Set<string>();
     for (const r of reviews) {
@@ -200,7 +210,6 @@ export function BookshelfModal({
     return Array.from(genres).sort();
   }, [reviews]);
 
-  // 리뷰를 (제목 + 작가 + 매체) 단위로 그룹화
   const groupedWorks = useMemo(() => {
     const filtered = reviews.filter((r) => {
       if (selectedYear !== "all" && (!r.created_at || !r.created_at.startsWith(selectedYear))) {
@@ -279,6 +288,15 @@ export function BookshelfModal({
 
     return list;
   }, [reviews, coversMap, groupName, selectedYear, selectedMember, selectedGenre, searchQuery, sortBy]);
+
+  // 선반 줄(행) 단위로 분할
+  const shelfRows = useMemo(() => {
+    const rows: GroupedWork[][] = [];
+    for (let i = 0; i < groupedWorks.length; i += colsPerShelf) {
+      rows.push(groupedWorks.slice(i, i + colsPerShelf));
+    }
+    return rows;
+  }, [groupedWorks, colsPerShelf]);
 
   const activeDetailWork = useMemo(() => {
     if (!detailWorkKey) return null;
@@ -378,7 +396,6 @@ export function BookshelfModal({
         return;
       }
 
-      // 내 모임에서 직접 올렸던 기존 이미지만 스토리지에서 정리 (다른 모임 원본 이미지는 보존)
       if (previousUrl && previousUrl !== finalCoverUrl) {
         void deleteUploadedPhoto(groupName, previousUrl);
       }
@@ -517,8 +534,13 @@ export function BookshelfModal({
           />
         </div>
 
-        {/* 책장 그리드 본문 */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 bg-[#dcd6c8] win-inset">
+        {/* 진짜 책장 선반 그리드 본문 */}
+        <div
+          className="flex-1 overflow-y-auto pt-5 pb-8 px-2 sm:px-6 win-inset"
+          style={{
+            background: "linear-gradient(180deg, #f3f3f5 0%, #e7e7eb 100%)",
+          }}
+        >
           {loadingCovers && groupedWorks.length === 0 ? (
             <div className="py-20 text-center text-xs font-bold text-gray-600">
               책장 데이터를 불러오는 중...
@@ -528,92 +550,127 @@ export function BookshelfModal({
               조건에 맞는 작품이 없습니다.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-              {groupedWorks.map((work) => {
-                const badge = getGenreBadgeStyle(work.genre);
-                const fallbackGradient = getFallbackCoverColor(work.genre);
-                return (
+            <div className="space-y-7 sm:space-y-9">
+              {shelfRows.map((row, rowIdx) => (
+                <div key={rowIdx} className="relative">
+                  {/* 선반 위에 나란히 서 있는 책 줄 */}
                   <div
-                    key={work.workKey}
-                    className="group flex flex-col bg-[#f7f4eb] border-2 border-[#b8b09c] shadow-md hover:-translate-y-0.5 transition-transform"
+                    className="grid gap-3 sm:gap-5 px-3 sm:px-5 items-end relative z-10"
+                    style={{
+                      gridTemplateColumns: `repeat(${colsPerShelf}, minmax(0, 1fr))`,
+                    }}
                   >
-                    {/* 고정 2:3 표지 프레임 */}
-                    <div
-                      onClick={() => setDetailWorkKey(work.workKey)}
-                      className="cursor-pointer flex flex-col aspect-[2/3] w-full bg-[#faf8f2] border-b border-[#d5cebc] overflow-hidden relative"
-                    >
-                      {/* 상단 매체/장르 띠 */}
-                      <div
-                        className={`px-2 py-1 text-[10px] font-extrabold tracking-tight flex items-center justify-between border-b ${badge.bg} ${badge.text} ${badge.border}`}
-                      >
-                        <span className="truncate">{work.genre || "작품"}</span>
-                        <span className="shrink-0 opacity-80">
-                          {work.members.length > 1 ? `👥${work.members.length}` : work.members[0]}
-                        </span>
-                      </div>
-
-                      {/* 중앙 표지 이미지 또는 레트로 기본 커버 */}
-                      <div className="flex-1 relative flex items-center justify-center bg-[#f2eee3] overflow-hidden p-1.5">
-                        {work.coverUrl ? (
-                          <img
-                            src={work.coverUrl}
-                            alt={`${work.title} (${work.genre}) 표지`}
-                            className="w-full h-full object-contain drop-shadow-xs"
-                            loading="lazy"
-                          />
-                        ) : (
+                    {row.map((work) => {
+                      // 1) 표지가 등록된 경우: 순수 표지 실물만 선반 위에 세워짐
+                      if (work.coverUrl) {
+                        return (
                           <div
-                            className={`w-full h-full bg-gradient-to-br ${fallbackGradient} text-white p-2.5 flex flex-col justify-between border border-black/20`}
+                            key={work.workKey}
+                            onClick={() => setDetailWorkKey(work.workKey)}
+                            title={`${work.title} (${work.genre}) - 클릭하여 상세 및 표지 수정`}
+                            className="group cursor-pointer flex flex-col items-center justify-end transition-transform duration-150 hover:-translate-y-1.5"
                           >
-                            <span className="text-[9px] uppercase tracking-widest opacity-75 font-mono">
-                              NO COVER
-                            </span>
-                            <div className="font-black text-xs leading-snug line-clamp-3 break-keep text-center">
-                              {work.title}
+                            <div className="w-full max-w-[148px] aspect-[2/3] flex items-end justify-center relative">
+                              <img
+                                src={work.coverUrl}
+                                alt={`${work.title} (${work.genre}) 표지`}
+                                className="max-w-full max-h-full w-auto h-auto object-contain rounded-[1px] bg-white"
+                                style={{
+                                  boxShadow:
+                                    "0 4px 10px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2), -2px 0 4px rgba(0, 0, 0, 0.08)",
+                                }}
+                                loading="lazy"
+                              />
                             </div>
-                            <span className="text-[10px] text-center bg-black/30 rounded px-1 py-0.5">
-                              클릭해 표지 등록
-                            </span>
                           </div>
-                        )}
-                      </div>
+                        );
+                      }
 
-                      {/* 하단 작가명 띠 */}
-                      <div className="px-2 py-1 bg-[#f7f4eb] border-t border-[#e2dccb] text-[10px] text-gray-700 font-semibold text-center truncate">
-                        {work.author || "작가 미상"}
-                      </div>
-                    </div>
-
-                    {/* 카드 하단 제목 & 별점 & 표지 등록 버튼 */}
-                    <div className="p-2 bg-white flex flex-col gap-1 flex-1 justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setDetailWorkKey(work.workKey)}
-                        className="text-left font-extrabold text-xs text-gray-900 line-clamp-1 hover:underline"
-                        title={`${work.title} (${work.genre})`}
-                      >
-                        {work.title}
-                      </button>
-
-                      <div className="flex items-center justify-between gap-1 mt-0.5">
-                        <span className="text-[11px] font-bold text-amber-600">
-                          {work.avgRating > 0 ? `★ ${work.avgRating.toFixed(1)}` : "별점 없음"}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditModal(work);
-                          }}
-                          className="win-btn px-1.5 py-0.5 text-[10px] font-bold text-gray-800"
+                      // 2) 표지 등록 전: 쉽게 알아보고 등록할 수 있도록 장르/제목/작가/등록버튼 표시
+                      const badge = getGenreBadgeStyle(work.genre);
+                      const fallbackGradient = getFallbackCoverColor(work.genre);
+                      return (
+                        <div
+                          key={work.workKey}
+                          onClick={() => openEditModal(work)}
+                          title={`${work.title} (${work.genre}) - 클릭하여 표지 등록`}
+                          className="group cursor-pointer flex flex-col items-center justify-end transition-transform duration-150 hover:-translate-y-1"
                         >
-                          {work.coverUrl ? "표지수정" : "+표지등록"}
-                        </button>
-                      </div>
-                    </div>
+                          <div
+                            className="w-full max-w-[148px] aspect-[2/3] flex flex-col bg-[#faf8f2] border border-[#c4bda9] overflow-hidden rounded-[2px]"
+                            style={{
+                              boxShadow:
+                                "0 4px 10px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.16)",
+                            }}
+                          >
+                            {/* 상단 매체/장르 띠 */}
+                            <div
+                              className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] font-extrabold flex items-center justify-between border-b shrink-0 ${badge.bg} ${badge.text} ${badge.border}`}
+                            >
+                              <span className="truncate">{work.genre || "작품"}</span>
+                              <span className="shrink-0 opacity-80">
+                                {work.members.length > 1
+                                  ? `👥${work.members.length}`
+                                  : work.members[0]}
+                              </span>
+                            </div>
+
+                            {/* 중앙 제목 & 등록 유도 */}
+                            <div
+                              className={`flex-1 bg-gradient-to-br ${fallbackGradient} text-white p-2 flex flex-col justify-between min-h-0`}
+                            >
+                              <span className="text-[8px] uppercase tracking-widest opacity-70 font-mono">
+                                NO COVER
+                              </span>
+                              <div className="font-black text-[11px] sm:text-xs leading-snug line-clamp-3 break-keep text-center">
+                                {work.title}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(work);
+                                }}
+                                className="w-full text-[9px] sm:text-[10px] font-bold text-center bg-black/35 hover:bg-black/55 rounded px-1 py-0.5 transition-colors"
+                              >
+                                + 표지등록
+                              </button>
+                            </div>
+
+                            {/* 하단 작가명 띠 */}
+                            <div className="px-1.5 py-0.5 bg-[#f7f4eb] border-t border-[#e2dccb] text-[9px] sm:text-[10px] text-gray-700 font-semibold text-center truncate shrink-0">
+                              {work.author || "작가 미상"}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+
+                  {/* 입체감 있는 가로 선반 받침대 (Shelf Ledge) */}
+                  <div className="relative z-0 -mt-[1px] pointer-events-none select-none">
+                    {/* 선반 윗면 (사다리꼴 원근감) */}
+                    <div
+                      className="h-3 mx-0.5 sm:mx-1"
+                      style={{
+                        background:
+                          "linear-gradient(180deg, #d8d8de 0%, #f8f8fa 55%, #ffffff 100%)",
+                        clipPath: "polygon(10px 0%, calc(100% - 10px) 0%, 100% 100%, 0% 100%)",
+                      }}
+                    />
+                    {/* 선반 앞면 두께 */}
+                    <div
+                      className="h-2.5 rounded-b-[2px]"
+                      style={{
+                        background:
+                          "linear-gradient(180deg, #ffffff 0%, #e4e4e9 65%, #c5c5ce 100%)",
+                        boxShadow:
+                          "0 6px 12px -2px rgba(0, 0, 0, 0.25), 0 2px 4px rgba(0, 0, 0, 0.14)",
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -635,7 +692,7 @@ export function BookshelfModal({
         </div>
       </div>
 
-      {/* 📖 작품 상세 리뷰 모달 */}
+      {/* 📖 작품 상세 리뷰 모달 (표지 클릭 시 모든 정보 & 표지 수정 통합) */}
       {activeDetailWork && (
         <div
           onClick={() => setDetailWorkKey(null)}
@@ -660,7 +717,7 @@ export function BookshelfModal({
 
             <div className="p-3 bg-white flex-1 overflow-y-auto space-y-3">
               <div className="flex gap-3 items-start border-b border-gray-200 pb-3">
-                <div className="w-24 aspect-[2/3] bg-[#faf8f2] border border-gray-300 shrink-0 flex items-center justify-center p-1">
+                <div className="w-24 aspect-[2/3] bg-[#faf8f2] border border-gray-300 shrink-0 flex items-center justify-center p-1 shadow-xs">
                   {activeDetailWork.coverUrl ? (
                     <img
                       src={activeDetailWork.coverUrl}
@@ -694,7 +751,7 @@ export function BookshelfModal({
                       onClick={() => openEditModal(activeDetailWork)}
                       className="win-btn px-2.5 py-1 text-xs font-bold"
                     >
-                      🖼️ {activeDetailWork.coverUrl ? "이 매체 표지 변경" : "이 매체 표지 등록"}
+                      🖼️ {activeDetailWork.coverUrl ? "표지 변경 / 삭제" : "표지 등록"}
                     </button>
                   </div>
                 </div>
