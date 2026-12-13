@@ -1,41 +1,110 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
-import { peekShelf, forgetShelf, type Shelf, type ShelfPick } from "./client";
+import {
+  peekShelf,
+  readShelf,
+  forgetShelf,
+  type Shelf,
+  type ShelfPick,
+} from "./client";
 import { PetPopup } from "../pets/PetDiary";
 
 export type ShelfPickWithYear = ShelfPick & { operating_year: number };
 
 export function useShelfPicks(group: string) {
-  const [snapshot, setSnapshot] = useState<Shelf | undefined>(() => peekShelf(group));
+  const [snapshots, setSnapshots] = useState<Shelf[]>(() => {
+    const initial = peekShelf(group);
+    return initial ? [initial] : [];
+  });
+
   useEffect(() => {
-    const update = () => setSnapshot(peekShelf(group));
-    update();
-    window.addEventListener("bc98:shelf-updated", update);
+    let cancelled = false;
+
+    const syncAllYears = () => {
+      const current = peekShelf(group);
+      if (!current || current.group_name !== group) {
+        setSnapshots([]);
+        return;
+      }
+
+      const years = Array.from(
+        new Set([current.operating_year, ...(current.available_years ?? [])]),
+      ).filter((y): y is number => typeof y === "number" && Number.isFinite(y));
+
+      const collected: Shelf[] = [current];
+      const missingYears: number[] = [];
+
+      for (const y of years) {
+        if (y === current.operating_year) continue;
+        const cached = peekShelf(group, y);
+        if (cached && cached.group_name === group) {
+          collected.push(cached);
+        } else {
+          missingYears.push(y);
+        }
+      }
+
+      setSnapshots(collected);
+
+      if (missingYears.length > 0) {
+        void Promise.allSettled(
+          missingYears.map((y) => readShelf(group, undefined, undefined, y)),
+        ).then((results) => {
+          if (cancelled) return;
+          const next: Shelf[] = [current];
+          for (const y of years) {
+            if (y === current.operating_year) continue;
+            const cached = peekShelf(group, y);
+            if (cached && cached.group_name === group) {
+              next.push(cached);
+            }
+          }
+          if (results.some((r) => r.status === "fulfilled")) {
+            setSnapshots(next);
+          }
+        });
+      }
+    };
+
+    syncAllYears();
+    window.addEventListener("bc98:shelf-updated", syncAllYears);
+
     const clear = (event: Event) => {
       if ((event as CustomEvent).detail === group) {
         forgetShelf(group);
-        setSnapshot(undefined);
+        setSnapshots([]);
       }
     };
     window.addEventListener("bc98:pet-access-denied", clear);
+
     return () => {
-      window.removeEventListener("bc98:shelf-updated", update);
+      cancelled = true;
+      window.removeEventListener("bc98:shelf-updated", syncAllYears);
       window.removeEventListener("bc98:pet-access-denied", clear);
     };
   }, [group]);
 
   return useMemo(() => {
     const map = new Map<string, ShelfPickWithYear[]>();
-    if (snapshot?.group_name === group) {
-      const year = snapshot.operating_year ?? new Date().getFullYear();
-      for (const pick of snapshot.picks) {
+    const seen = new Set<string>();
+
+    for (const snap of snapshots) {
+      if (snap.group_name !== group) continue;
+      const year = snap.operating_year ?? new Date().getFullYear();
+
+      for (const pick of snap.picks) {
+        const dedupeKey = `${year}:${pick.book_id}:${pick.user_name}`;
+        if (seen.has(dedupeKey)) continue;
+        seen.add(dedupeKey);
+
         const rows = map.get(String(pick.book_id)) || [];
         rows.push({ ...pick, operating_year: year });
         map.set(String(pick.book_id), rows);
       }
     }
+
     return map;
-  }, [snapshot, group]);
+  }, [snapshots, group]);
 }
 
 export const ShelfBadge = React.memo(function ShelfBadge({
