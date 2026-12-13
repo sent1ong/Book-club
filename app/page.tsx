@@ -36,7 +36,6 @@ import { useExplorerTitle, formatDisplayGroupName } from "./explorerTitle";
 import { usePetFarewells } from "./pets/farewell";
 import { DesktopThemeWindow } from "./desktop/DesktopTheme";
 import { usePetPersonalities } from "./pets/personality";
-import { AwardsHub } from "./awards/Awards";
 import { ObjectionCounts, ReviewObjections } from "./community/Objections";
 import { ShelfBadge, useShelfPicks } from "./community/ShelfBadge";
 import { SharedShelfHub } from "./community/SharedShelf";
@@ -3471,11 +3470,6 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     📌 {selectedUser}의 예고장
                   </button>
                 </>}
-                <AwardsHub key={groupName} group={groupName} member={selectedUser} records={yearRecords} onReview={id => jumpToReview(Number(id), "review")}
-                  author={userList.includes(commentForm.user_name) ? commentForm.user_name : formData.user_name}
-                  ready={reviewsRequest.current > 0 && !reviewsFetching && !reviewsError}
-                  blocked={!!openWindow || !!receiptData || !!randomBook || !!planCelebration || diaryOpen || idOpenFor !== null || showAllPlans || startMenuOpen || loading || editingId !== null || !!commentForm.content.trim() || !!formData.title.trim() || !!formData.review.trim()} />
-              </div>
 
               {/* 세 번째 줄: 연도 및 정렬 */}
               <div className="flex justify-end items-center gap-1.5 w-full">
