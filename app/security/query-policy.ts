@@ -220,6 +220,7 @@ export function planQuery(body: Record<string, any>, group: string) {
       throw new ApiError("잘못된 번호 조건입니다.");
     if (
       filter.column === "group_name" &&
+      !(table === "book_covers" && action === "select") &&
       (filter.op !== "eq" || filter.value !== group)
     )
       throw new ApiError("다른 모임에 접근할 수 없습니다.", 403);
