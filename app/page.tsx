@@ -3472,6 +3472,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     📌 {selectedUser}의 예고장
                   </button>
                 </>}
+                </div>
 
               {/* 세 번째 줄: 연도 및 정렬 */}
               <div className="flex justify-end items-center gap-1.5 w-full">
