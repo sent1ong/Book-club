@@ -56,9 +56,17 @@ interface BookshelfModalProps {
 }
 
 export function makeWorkKey(title: string, author: string, genre: string): string {
-  const normTitle = (title || "").trim().toLowerCase().replace(/\s+/g, "");
-  const normAuthor = (author || "").trim().toLowerCase().replace(/\s+/g, "");
-  const normGenre = (genre || "기타").trim().toLowerCase().replace(/\s+/g, "");
+  const clean = (s: string) =>
+    (s || "")
+      .normalize("NFKC")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "");
+
+  const normTitle = clean(title);
+  const normAuthor = clean(author);
+  const normGenre = clean(genre || "기타");
   return `${normTitle}::${normAuthor}::${normGenre}`;
 }
 
