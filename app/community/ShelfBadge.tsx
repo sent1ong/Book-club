@@ -43,45 +43,65 @@ export const ShelfBadge = React.memo(function ShelfBadge({
 }: {
   picks?: (ShelfPick | ShelfPickWithYear)[];
 }) {
-  const [open, setOpen] = useState(false);
+  const [openYear, setOpenYear] = useState<number | null>(null);
   if (!picks?.length) return null;
 
-  const year =
-    "operating_year" in picks[0] && typeof picks[0].operating_year === "number"
-      ? picks[0].operating_year
-      : new Date().getFullYear();
+  const fallbackYear = new Date().getFullYear();
 
-  const names = picks.map((p) => p.user_name).filter(Boolean);
-  const label =
-    picks.length === 1
-      ? `🏆 ${year} ${names[0]}의 픽`
-      : `🏆 ${year} ${names.join(" · ")}의 픽`;
+  // 연도별로 picks 그룹핑
+  const byYear = new Map<number, (ShelfPick | ShelfPickWithYear)[]>();
+  for (const pick of picks) {
+    const y =
+      "operating_year" in pick && typeof pick.operating_year === "number"
+        ? pick.operating_year
+        : fallbackYear;
+    const list = byYear.get(y) || [];
+    list.push(pick);
+    byYear.set(y, list);
+  }
+
+  const sortedYears = Array.from(byYear.keys()).sort((a, b) => a - b);
+  const activePicks = openYear !== null ? byYear.get(openYear) || [] : [];
 
   return (
     <>
-      <button
-        type="button"
-        className="bg-amber-100 text-amber-900 border border-amber-300 text-xs px-1 whitespace-nowrap"
-        onClick={() => setOpen(true)}
-      >
-        {label}
-      </button>
-      {open && (
-        <PetPopup title={label} close={() => setOpen(false)}>
-          {picks.map((pick) => {
-            const pickYear =
-              "operating_year" in pick && typeof pick.operating_year === "number"
-                ? pick.operating_year
-                : year;
-            return (
-              <div key={pick.user_name} className="mb-3 break-words">
-                <b>
-                  {pickYear} {pick.user_name}의 픽 · {pick.title}
-                </b>
-                <p className="whitespace-pre-wrap mt-1">{pick.reason}</p>
-              </div>
-            );
-          })}
+      {sortedYears.map((year) => {
+        const yearPicks = byYear.get(year)!;
+        const names = yearPicks.map((p) => p.user_name).filter(Boolean);
+        const label =
+          yearPicks.length === 1
+            ? `🏆 ${year} ${names[0]}의 픽`
+            : `🏆 ${year} ${names.join(" · ")}의 픽`;
+
+        return (
+          <button
+            key={year}
+            type="button"
+            className="bg-amber-100 text-amber-900 border border-amber-300 text-xs px-1 whitespace-nowrap"
+            onClick={() => setOpenYear(year)}
+          >
+            {label}
+          </button>
+        );
+      })}
+
+      {openYear !== null && activePicks.length > 0 && (
+        <PetPopup
+          title={
+            activePicks.length === 1
+              ? `🏆 ${openYear} ${activePicks[0].user_name}의 픽`
+              : `🏆 ${openYear} ${activePicks.map((p) => p.user_name).join(" · ")}의 픽`
+          }
+          close={() => setOpenYear(null)}
+        >
+          {activePicks.map((pick) => (
+            <div key={`${openYear}-${pick.user_name}`} className="mb-3 break-words">
+              <b>
+                {openYear} {pick.user_name}의 픽 · {pick.title}
+              </b>
+              <p className="whitespace-pre-wrap mt-1">{pick.reason}</p>
+            </div>
+          ))}
         </PetPopup>
       )}
     </>
