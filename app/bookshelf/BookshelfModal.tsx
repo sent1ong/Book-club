@@ -61,6 +61,28 @@ export function makeWorkKey(title: string, author: string, genre: string): strin
   return `${normTitle}::${normAuthor}::${normGenre}`;
 }
 
+function parseRatingScore(rating: string | number | null | undefined): number {
+  if (rating === null || rating === undefined) return 0;
+  const str = String(rating).trim();
+  if (!str) return 0;
+
+  // 1) "4.5" 또는 "4.5점"처럼 숫자가 포함된 경우
+  const numMatch = str.match(/\d+(\.\d+)?/);
+  if (numMatch) {
+    const val = parseFloat(numMatch[0]);
+    if (!Number.isNaN(val) && val > 0) return val;
+  }
+
+  // 2) "★★★★☆", "★★★★★" 등 별 기호로 저장된 경우
+  const fullStars = (str.match(/★/g) || []).length;
+  const halfStars = (str.match(/[½⯪]/g) || []).length * 0.5;
+  if (fullStars > 0 || halfStars > 0) {
+    return fullStars + halfStars;
+  }
+
+  return 0;
+}
+
 function getGenreBadgeStyle(genre: string): { bg: string; text: string; border: string } {
   const g = (genre || "").trim();
   if (g.includes("웹소설") || g.includes("소설")) {
@@ -203,7 +225,7 @@ export function BookshelfModal({
           author: (r.author || "").trim(),
           genre: (r.genre || "기타").trim(),
           reviews: [r],
-          avgRating: parseFloat(r.rating) || 0,
+          avgRating: parseRatingScore(r.rating),
           latestDate: r.created_at || "",
           members: [r.user_name],
           coverUrl: coversMap[key]?.cover_url,
@@ -217,8 +239,8 @@ export function BookshelfModal({
           existing.latestDate = r.created_at || "";
         }
         const validRatings = existing.reviews
-          .map((item) => parseFloat(item.rating))
-          .filter((n) => !Number.isNaN(n) && n > 0);
+          .map((item) => parseRatingScore(item.rating))
+          .filter((n) => n > 0);
         existing.avgRating =
           validRatings.length > 0
             ? validRatings.reduce((a, b) => a + b, 0) / validRatings.length
@@ -344,7 +366,6 @@ export function BookshelfModal({
         return;
       }
 
-      // 기존에 업로드된 Storage 이미지가 다른 이미지로 교체된 경우 정리
       if (previousUrl && previousUrl !== finalCoverUrl) {
         void deleteUploadedPhoto(groupName, previousUrl);
       }
@@ -409,7 +430,7 @@ export function BookshelfModal({
         <div className="desktop-titlebar win-title flex justify-between items-center px-2 py-1 bg-gradient-to-r from-[#000080] via-[#1084d0] to-[#000080] text-white font-bold text-xs select-none">
           <span className="flex items-center gap-1.5">
             <span>📚</span>
-            <span>BOOKSHELF.exe - 작품 표지 도감 </span>
+            <span>BOOKSHELF.exe - 작품 표지 도감</span>
           </span>
           <button
             type="button"
@@ -503,7 +524,7 @@ export function BookshelfModal({
                     key={work.workKey}
                     className="group flex flex-col bg-[#f7f4eb] border-2 border-[#b8b09c] shadow-md hover:-translate-y-0.5 transition-transform"
                   >
-                    {/* 민음사 스타일 고정 2:3 표지 프레임 */}
+                    {/* 고정 2:3 표지 프레임 */}
                     <div
                       onClick={() => setDetailWorkKey(work.workKey)}
                       className="cursor-pointer flex flex-col aspect-[2/3] w-full bg-[#faf8f2] border-b border-[#d5cebc] overflow-hidden relative"
@@ -735,7 +756,7 @@ export function BookshelfModal({
                 💡 <b>[{editingWork.genre}]</b> 매체 전용 표지로 등록됩니다. 리디·카카페·문피아 등에서 표지를 복사한 뒤 이 창에서 바로 <b>Ctrl+V</b>를 누르세요!
               </div>
 
-              {/* 미리보기 (민음사 스타일 프레임) */}
+              {/* 미리보기 프레임 */}
               <div className="flex justify-center">
                 <div className="w-36 aspect-[2/3] bg-[#faf8f2] border-2 border-[#b8b09c] flex flex-col shadow">
                   <div className="px-2 py-0.5 text-[9px] font-bold bg-gray-200 text-gray-800 truncate">
