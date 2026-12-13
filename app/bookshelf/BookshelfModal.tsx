@@ -62,10 +62,6 @@ export function makeWorkKey(title: string, author: string, genre: string): strin
   return `${normTitle}::${normAuthor}::${normGenre}`;
 }
 
-export function makeTitleKey(title: string): string {
-  return (title || "").trim().toLowerCase().replace(/\s+/g, "");
-}
-
 function getKstYear(dateStr?: string): string {
   if (!dateStr) return "";
   const d = new Date(dateStr);
@@ -131,7 +127,6 @@ export function BookshelfModal({
   playSound,
 }: BookshelfModalProps) {
   const [coversMap, setCoversMap] = useState<Record<string, BookCoverRow>>({});
-  const [titleCoversMap, setTitleCoversMap] = useState<Record<string, BookCoverRow>>({});
   const [loadingCovers, setLoadingCovers] = useState(false);
 
   // 필터 & 정렬 상태
@@ -167,7 +162,7 @@ export function BookshelfModal({
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 전체 표지 목록 불러오기 (내 모임 표지 우선, 없으면 다른 모임 표지 공유)
+  // 전체 표지 목록 불러오기 (내 모임 표지 우선, 없으면 다른 모임의 동일 매체·작품 표지 공유)
   const fetchCovers = async () => {
     if (!groupName) return;
     setLoadingCovers(true);
@@ -180,34 +175,22 @@ export function BookshelfModal({
 
       if (!error && Array.isArray(data)) {
         const map: Record<string, BookCoverRow> = {};
-        const tMap: Record<string, BookCoverRow> = {};
 
-        // 1차: 다른 모임의 공용 표지 먼저 채우기
+        // 1차: 다른 모임의 공용 표지 먼저 채우기 (제목::작가::장르 일치 시)
         for (const row of data as BookCoverRow[]) {
-          if (row.group_name === groupName) continue;
-          if (row.work_key && !map[row.work_key]) {
+          if (row.group_name !== groupName && row.work_key && !map[row.work_key]) {
             map[row.work_key] = row;
-          }
-          const tKey = makeTitleKey(row.title);
-          if (tKey && !tMap[tKey]) {
-            tMap[tKey] = row;
           }
         }
 
         // 2차: 현재 접속한 모임에서 직접 등록한 표지로 덮어쓰기 (최우선)
         for (const row of data as BookCoverRow[]) {
-          if (row.group_name !== groupName) continue;
-          if (row.work_key) {
+          if (row.group_name === groupName && row.work_key) {
             map[row.work_key] = row;
-          }
-          const tKey = makeTitleKey(row.title);
-          if (tKey) {
-            tMap[tKey] = row;
           }
         }
 
         setCoversMap(map);
-        setTitleCoversMap(tMap);
       }
     } finally {
       setLoadingCovers(false);
@@ -264,8 +247,7 @@ export function BookshelfModal({
 
     for (const r of filtered) {
       const key = makeWorkKey(r.title, r.author, r.genre);
-      const tKey = makeTitleKey(r.title);
-      const matchedCover = coversMap[key] || titleCoversMap[tKey];
+      const matchedCover = coversMap[key];
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
@@ -321,7 +303,6 @@ export function BookshelfModal({
   }, [
     reviews,
     coversMap,
-    titleCoversMap,
     groupName,
     selectedYear,
     selectedMember,
