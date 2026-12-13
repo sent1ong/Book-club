@@ -22,6 +22,17 @@ export const readColumns: Record<string, string[]> = {
     "image_url",
     "hide_photo",
   ],
+  book_covers: [
+    "id",
+    "group_name",
+    "work_key",
+    "title",
+    "author",
+    "genre",
+    "cover_url",
+    "updated_by",
+    "updated_at",
+  ],
   book_comments: [
     "id",
     "book_id",
@@ -88,6 +99,7 @@ export const readColumns: Record<string, string[]> = {
     "created_at",
   ],
 };
+
 const writable: Record<string, string[]> = {
   books: [
     "group_name",
@@ -105,6 +117,15 @@ const writable: Record<string, string[]> = {
     "ost_artist",
     "image_url",
     "hide_photo",
+  ],
+  book_covers: [
+    "group_name",
+    "work_key",
+    "title",
+    "author",
+    "genre",
+    "cover_url",
+    "updated_by",
   ],
   goals: ["group_name", "year", "user_name", "target_count", "message"],
   bingo_states: ["group_name", "year", "user_name", "cell_id", "checked"],
@@ -126,8 +147,10 @@ const writable: Record<string, string[]> = {
     "parent_comment_id",
   ],
 };
+
 const actions: Record<string, string[]> = {
   books: ["select", "insert", "update", "delete"],
+  book_covers: ["select", "upsert", "delete"],
   goals: ["select", "upsert"],
   bingo_states: ["select", "upsert"],
   reading_plans: ["select", "insert", "delete"],
@@ -141,9 +164,11 @@ const actions: Record<string, string[]> = {
   pet_generations: ["select"],
   pet_care_actions: ["select"],
 };
+
 export const positiveId = (value: unknown) =>
   (typeof value === "number" && Number.isSafeInteger(value) && value > 0) ||
   (typeof value === "string" && /^[1-9][0-9]{0,15}$/.test(value));
+
 export function text(value: unknown, maximum: number, required = false) {
   if (
     typeof value !== "string" ||
@@ -152,6 +177,7 @@ export function text(value: unknown, maximum: number, required = false) {
   )
     throw new ApiError("입력 내용을 확인해 주세요.");
 }
+
 export function planQuery(body: Record<string, any>, group: string) {
   const { table, action } = body;
   if (
@@ -285,6 +311,7 @@ export function planQuery(body: Record<string, any>, group: string) {
             "ost_artist",
             "image_url",
             "parent_comment_id",
+            "updated_by",
           ].includes(key))
         )
           continue;
@@ -300,7 +327,7 @@ export function planQuery(body: Record<string, any>, group: string) {
             (value as number) > 9
           )
             throw new ApiError("빙고 칸을 확인해 주세요.");
-          } else if (key === "target_count") {
+        } else if (key === "target_count") {
           if (
             !Number.isInteger(value) ||
             (value as number) < 1 ||
@@ -323,10 +350,10 @@ export function planQuery(body: Record<string, any>, group: string) {
                 ? 1000
                 : key === "password"
                   ? 4
-                  : ["user_name", "group_name"].includes(key)
+                  : ["user_name", "group_name", "updated_by"].includes(key)
                     ? 120
                     : 1000,
-            ["user_name", "title", "content"].includes(key),
+            ["user_name", "title", "content", "work_key", "cover_url"].includes(key),
           );
       }
       if (
@@ -348,8 +375,9 @@ export function planQuery(body: Record<string, any>, group: string) {
     }
   }
   const conflicts: Record<string, string> = {
-  goals: "group_name,year,user_name",
-  bingo_states: "group_name,year,user_name,cell_id",
+    goals: "group_name,year,user_name",
+    bingo_states: "group_name,year,user_name,cell_id",
+    book_covers: "group_name,work_key",
   };
   if (action === "upsert" && body.conflict !== conflicts[table])
     throw new ApiError("잘못된 저장 방식입니다.");
