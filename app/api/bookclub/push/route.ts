@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import webpush from "web-push";
 import {
   admin,
   ApiError,
@@ -11,6 +12,14 @@ import { isRegisteredGroup } from "../../../security/groups";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+if (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails(
+    "mailto:bookclub@example.com",
+    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+    process.env.VAPID_PRIVATE_KEY,
+  );
+}
 
 const ok = (data: unknown) =>
   Response.json({ data, error: null }, { headers: { "Cache-Control": "no-store" } });
@@ -84,6 +93,74 @@ export async function POST(request: NextRequest) {
 
       if (error) throw new ApiError("알림 설정을 저장하지 못했습니다.", 503);
       return ok(true);
+    }
+
+    if (body.action === "notify") {
+      if (
+        !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+        !process.env.VAPID_PRIVATE_KEY
+      ) {
+        throw new ApiError("서버에 VAPID 키가 설정되지 않았습니다.", 500);
+      }
+
+      const title =
+        typeof body.title === "string" && body.title.trim()
+          ? body.title.trim().slice(0, 80)
+          : "📚 독서기록장 알림";
+      const message =
+        typeof body.body === "string" && body.body.trim()
+          ? body.body.trim().slice(0, 200)
+          : "";
+      const excludeUser =
+        typeof body.excludeUser === "string" ? body.excludeUser.trim() : "";
+
+      let query = db
+        .from("push_subscriptions")
+        .select("endpoint, p256dh, auth, user_name")
+        .eq("group_name", group);
+
+      if (excludeUser) {
+        query = query.or(`user_name.is.null,user_name.neq.${excludeUser}`);
+      }
+
+      const { data: subs, error: subErr } = await query;
+      if (subErr) throw new ApiError("알림 대상을 불러오지 못했습니다.", 503);
+
+      const payload = JSON.stringify({
+        title,
+        body: message,
+        url: `/?group=${encodeURIComponent(group)}`,
+      });
+
+      const expiredEndpoints: string[] = [];
+      await Promise.allSettled(
+        (subs || []).map(async (sub) => {
+          try {
+            await webpush.sendNotification(
+              {
+                endpoint: sub.endpoint,
+                keys: { p256dh: sub.p256dh, auth: sub.auth },
+              },
+              payload,
+            );
+          } catch (err: unknown) {
+            const statusCode = (err as { statusCode?: number })?.statusCode;
+            if (statusCode === 404 || statusCode === 410) {
+              expiredEndpoints.push(sub.endpoint);
+            }
+          }
+        }),
+      );
+
+      if (expiredEndpoints.length > 0) {
+        await db
+          .from("push_subscriptions")
+          .delete()
+          .eq("group_name", group)
+          .in("endpoint", expiredEndpoints);
+      }
+
+      return ok({ sent: (subs || []).length });
     }
 
     throw new ApiError("허용되지 않은 요청입니다.");
