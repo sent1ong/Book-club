@@ -68,6 +68,13 @@ export const readColumns: Record<string, string[]> = {
     "created_at",
     "read_at",
   ],
+  member_now_playing: [
+    "group_name",
+    "user_name",
+    "work_title",
+    "comment",
+    "updated_at",
+  ],
   pet_snacks: ["generation_id", "group_name", "species", "generation_number", "snack_name", "emoji"],
   pet_farewells: ["generation_id", "group_name", "species", "generation_number", "body", "is_commemorative", "confirmed_at"],
   pet_personalities: ["generation_id", "group_name", "species", "personality_key", "personality_name", "description"],
@@ -87,7 +94,12 @@ export const readColumns: Record<string, string[]> = {
     "born_at",
     "adult_at",
     "died_at",
-    "baby_entered_at", "teen_entered_at", "last_petted_by", "last_petted_at",
+    "baby_entered_at",
+    "teen_entered_at",
+    "last_petted_by",
+    "last_petted_at",
+    "death_notified",
+    "naming_notified",
   ],
   pet_care_actions: [
     "id",
@@ -146,6 +158,14 @@ const writable: Record<string, string[]> = {
     "content",
     "parent_comment_id",
   ],
+  member_now_playing: [
+    "group_name",
+    "user_name",
+    "work_title",
+    "comment",
+    "updated_at",
+  ],
+  pet_generations: ["death_notified", "naming_notified"],
 };
 
 const actions: Record<string, string[]> = {
@@ -156,12 +176,13 @@ const actions: Record<string, string[]> = {
   reading_plans: ["select", "insert", "delete"],
   mailbox_notifications: ["select", "update"],
   book_comments: ["select", "insert"],
+  member_now_playing: ["select", "upsert", "delete"],
   pet_snacks: ["select"],
   pet_farewells: ["select"],
   pet_personalities: ["select"],
   pet_mementos: ["select"],
   pet_diaries: ["select"],
-  pet_generations: ["select"],
+  pet_generations: ["select", "update"],
   pet_care_actions: ["select"],
 };
 
@@ -275,7 +296,18 @@ export function planQuery(body: Record<string, any>, group: string) {
         typeof f.value === "string" &&
         f.value.trim(),
     );
-    if (!hasId && !(table === "mailbox_notifications" && hasRecipient))
+    const hasUserName = filters.some(
+      (f: any) =>
+        f.op === "eq" &&
+        f.column === "user_name" &&
+        typeof f.value === "string" &&
+        f.value.trim(),
+    );
+    if (
+      !hasId &&
+      !(table === "mailbox_notifications" && hasRecipient) &&
+      !(table === "member_now_playing" && hasUserName)
+    )
       throw new ApiError("수정할 대상을 선택해 주세요.");
   }
   const rows =
@@ -316,7 +348,16 @@ export function planQuery(body: Record<string, any>, group: string) {
           ].includes(key))
         )
           continue;
-        if (["is_favorite", "is_revisit", "hide_photo", "checked"].includes(key)) {
+        if (
+          [
+            "is_favorite",
+            "is_revisit",
+            "hide_photo",
+            "checked",
+            "death_notified",
+            "naming_notified",
+          ].includes(key)
+        ) {
           if (typeof value !== "boolean")
             throw new ApiError("잘못된 값입니다.");
         } else if (["book_id", "parent_comment_id"].includes(key)) {
@@ -342,6 +383,9 @@ export function planQuery(body: Record<string, any>, group: string) {
             (value as number) > 2100
           )
             throw new ApiError("연도를 확인해 주세요.");
+        } else if (key === "updated_at") {
+          if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
+            throw new ApiError("시간 형식을 확인해 주세요.");
         } else
           text(
             value,
@@ -379,6 +423,7 @@ export function planQuery(body: Record<string, any>, group: string) {
     goals: "group_name,year,user_name",
     bingo_states: "group_name,year,user_name,cell_id",
     book_covers: "group_name,work_key",
+    member_now_playing: "group_name,user_name",
   };
   if (action === "upsert" && body.conflict !== conflicts[table])
     throw new ApiError("잘못된 저장 방식입니다.");
