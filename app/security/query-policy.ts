@@ -389,7 +389,7 @@ export function planQuery(body: Record<string, any>, group: string) {
         } else
           text(
             value,
-            ["review", "content", "message"].includes(key)
+            ["review", "content", "message", "comment"].includes(key)
               ? 10000
               : key === "target_member"
                 ? 1000
