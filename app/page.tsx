@@ -1263,6 +1263,212 @@ const availableReviewYears = React.useMemo(() => {
     }
   };
 
+  // 🔔 웹 푸시 발송 공통 함수
+  const sendGroupPush = async (payload: {
+    title: string;
+    body: string;
+    excludeUser?: string;
+  }) => {
+    try {
+      await fetch("/api/bookclub/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "notify",
+          group: groupName,
+          ...payload,
+        }),
+      });
+    } catch {
+      // 알림 전송 실패가 메인 동작을 막지 않도록 무시
+    }
+  };
+
+  // 🐾 펫 푸시 알림 2종 (무지개다리 건넜을 때 & 부화 후 이름 지어주세요)
+  useEffect(() => {
+    if (!currentPet || !groupName) return;
+
+    const petAny = currentPet as any;
+    const petDisplayName = currentPet.pet_name || "아기 펫";
+
+    // 1) 무지개다리 건넜을 때 (1회 발송)
+    if (
+      (currentPet.stage === "dead" || !!currentPet.died_at) &&
+      !petAny.death_notified
+    ) {
+      void (async () => {
+        const { data } = await supabase
+          .from("pet_generations")
+          .update({ death_notified: true })
+          .eq("id", currentPet.id)
+          .eq("death_notified", false)
+          .select("id");
+
+        // 여러 명이 동시에 접속해도 DB 업데이트에 성공한 딱 1명만 발송
+        if (data && data.length > 0) {
+          await sendGroupPush({
+            title: "🌈 무지개다리를 건넜어요...",
+            body: `${petDisplayName}이(가) 소중한 추억을 남기고 무지개다리를 건넜습니다.`,
+          });
+        }
+      })();
+    }
+
+    // 2) 알에서 깨어나 이름 짓기 대기 상태 진입 시 (1회 발송)
+    if (
+      currentPet.stage !== "egg" &&
+      currentPet.stage !== "dead" &&
+      !currentPet.pet_name &&
+      !petAny.naming_notified
+    ) {
+      void (async () => {
+        const { data } = await supabase
+          .from("pet_generations")
+          .update({ naming_notified: true })
+          .eq("id", currentPet.id)
+          .eq("naming_notified", false)
+          .select("id");
+
+        if (data && data.length > 0) {
+          await sendGroupPush({
+            title: "🐣 새로운 펫이 태어났어요!",
+            body: "모임의 새 가족이 부화했어요! 어서 이름을 지어주세요!",
+          });
+        }
+      })();
+    }
+  }, [
+    currentPet?.id,
+    currentPet?.stage,
+    currentPet?.died_at,
+    currentPet?.pet_name,
+    groupName,
+  ]);
+
+  // 💬 '요즘 보는 중' 상태 관리
+  type NowPlayingRow = {
+    group_name: string;
+    user_name: string;
+    work_title: string;
+    comment: string;
+    updated_at: string;
+  };
+
+  const [nowPlayingList, setNowPlayingList] = useState<NowPlayingRow[]>([]);
+  const [npDropdownMode, setNpDropdownMode] = useState<"none" | "edit" | "list">("none");
+  const [npUser, setNpUser] = useState<string>("");
+  const [npTitle, setNpTitle] = useState<string>("");
+  const [npComment, setNpComment] = useState<string>("");
+  const [npSaving, setNpSaving] = useState(false);
+
+  // 데이터 불러오기
+  const fetchNowPlaying = async () => {
+    if (!groupName) return;
+    const { data, error } = await supabase
+      .from("member_now_playing")
+      .select("*")
+      .eq("group_name", groupName)
+      .order("updated_at", { ascending: false });
+
+    if (!error && data) {
+      setNowPlayingList(data as NowPlayingRow[]);
+    }
+  };
+
+  useEffect(() => {
+    void fetchNowPlaying();
+  }, [groupName]);
+
+  // ✏️ 편집창 열 때 기본 선택 멤버 & 기존 작성 내용 채우기
+  const handleToggleNpEdit = () => {
+    if (npDropdownMode === "edit") {
+      setNpDropdownMode("none");
+      return;
+    }
+    const membersOnly = userList.filter((u) => u !== "전체");
+    const defaultMember =
+      selectedUser !== "전체"
+        ? selectedUser
+        : npUser || membersOnly[0] || "";
+    setNpUser(defaultMember);
+
+    const existing = nowPlayingList.find((r) => r.user_name === defaultMember);
+    setNpTitle(existing?.work_title || "");
+    setNpComment(existing?.comment || "");
+    setNpDropdownMode("edit");
+  };
+
+  // 편집창에서 멤버 드롭다운 바꿀 때 기존 내용 불러오기
+  const handleChangeNpMember = (member: string) => {
+    setNpUser(member);
+    const existing = nowPlayingList.find((r) => r.user_name === member);
+    setNpTitle(existing?.work_title || "");
+    setNpComment(existing?.comment || "");
+  };
+
+  // 등록/수정 저장 + 웹 푸시 발송
+  const handleSaveNowPlaying = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const titleTrim = npTitle.trim();
+    const commentTrim = npComment.trim();
+    if (!npUser || (!titleTrim && !commentTrim) || npSaving) return;
+
+    setNpSaving(true);
+    try {
+      const { error } = await supabase.from("member_now_playing").upsert(
+        {
+          group_name: groupName,
+          user_name: npUser,
+          work_title: titleTrim,
+          comment: commentTrim,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "group_name,user_name" },
+      );
+
+      if (error) throw error;
+
+      await fetchNowPlaying();
+      setNpDropdownMode("none");
+
+      // 🔔 그룹 멤버들에게 푸시 알림 발송 (작성자 본인 제외)
+      const pushBody =
+        titleTrim && commentTrim
+          ? `《${titleTrim}》 ${commentTrim}`
+          : titleTrim
+            ? `《${titleTrim}》 감상을 시작했어요!`
+            : commentTrim;
+
+      await sendGroupPush({
+        title: `💬 ${npUser}님의 요즘 근황`,
+        body: pushBody,
+        excludeUser: npUser,
+      });
+    } finally {
+      setNpSaving(false);
+    }
+  };
+
+  // 상태 비우기
+  const handleClearNowPlaying = async () => {
+    if (!npUser || npSaving) return;
+    setNpSaving(true);
+    try {
+      await supabase
+        .from("member_now_playing")
+        .delete()
+        .eq("group_name", groupName)
+        .eq("user_name", npUser);
+
+      setNpTitle("");
+      setNpComment("");
+      await fetchNowPlaying();
+      setNpDropdownMode("none");
+    } finally {
+      setNpSaving(false);
+    }
+  };
+
   const [time, setTime] = useState<string>("");
   const [receiptData, setReceiptData] = useState<{
     type: "single" | "list";
@@ -3593,6 +3799,210 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   </button>
                 ))}
               </div>
+
+              {/* 💬 요즘 보는 중 (NOW_PLAYING) 1줄 상태 바 + ✏️/🔽 드롭다운 */}
+              {(() => {
+                const latestRow = nowPlayingList.find(
+                  (r) => r.work_title.trim() || r.comment.trim(),
+                );
+                const membersOnly = userList.filter((u) => u !== "전체");
+
+                return (
+                  <div className="w-full min-w-0">
+                    {/* 1줄 고정 상태 바 */}
+                    <div className="flex items-center gap-1 w-full min-w-0">
+                      <div
+                        onClick={() =>
+                          setNpDropdownMode(
+                            npDropdownMode === "list" ? "none" : "list",
+                          )
+                        }
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            setNpDropdownMode(
+                              npDropdownMode === "list" ? "none" : "list",
+                            );
+                          }
+                        }}
+                        title="클릭하여 전체 멤버 근황 보기"
+                        className="flex-1 min-w-0 win-inset bg-white px-2 py-1 text-[11px] flex items-center cursor-pointer select-none"
+                      >
+                        {latestRow ? (
+                          <span className="truncate block w-full text-black">
+                            <span className="font-bold text-[#000080]">
+                              💬 {latestRow.user_name}:
+                            </span>{" "}
+                            {latestRow.work_title && (
+                              <span className="font-bold">
+                                《{latestRow.work_title}》{" "}
+                              </span>
+                            )}
+                            {latestRow.comment && (
+                              <span>{latestRow.comment}</span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="truncate block w-full text-gray-500">
+                            💬 아직 등록된 근황이 없습니다. ✏️ 버튼을 눌러 요즘 보는 작품을 남겨보세요!
+                          </span>
+                        )}
+                      </div>
+
+                      {/* ✏️ 내 상태 쓰기/수정 버튼 */}
+                      <button
+                        type="button"
+                        aria-label="요즘 보는 중 입력 및 수정"
+                        aria-expanded={npDropdownMode === "edit"}
+                        onClick={handleToggleNpEdit}
+                        className={`win-btn px-1.5 py-1 text-[11px] leading-none shrink-0 ${
+                          npDropdownMode === "edit" ? "win-inset bc-selected" : ""
+                        }`}
+                      >
+                        ✏️
+                      </button>
+
+                      {/* 🔽 전체 멤버 근황 펼치기 버튼 */}
+                      <button
+                        type="button"
+                        aria-label="전체 멤버 요즘 보는 중 펼치기"
+                        aria-expanded={npDropdownMode === "list"}
+                        onClick={() =>
+                          setNpDropdownMode(
+                            npDropdownMode === "list" ? "none" : "list",
+                          )
+                        }
+                        className={`win-btn px-1.5 py-1 text-[11px] leading-none shrink-0 ${
+                          npDropdownMode === "list" ? "win-inset bc-selected" : ""
+                        }`}
+                      >
+                        {npDropdownMode === "list" ? "🔼" : "🔽"}
+                      </button>
+                    </div>
+
+                    {/* ✏️ 드롭다운: 상태 등록 / 수정 / 비우기 패널 */}
+                    {npDropdownMode === "edit" && (
+                      <form
+                        onSubmit={handleSaveNowPlaying}
+                        className="mt-1 p-2 bg-[#c0c0c0] win-outset space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#000080]">
+                            ✏️ 요즘 보는 중 남기기
+                          </span>
+                          <select
+                            value={npUser}
+                            onChange={(e) => handleChangeNpMember(e.target.value)}
+                            className="win-inset bg-white px-1.5 py-0.5 text-xs font-bold"
+                          >
+                            {membersOnly.map((m) => (
+                              <option key={m} value={m}>
+                                {m}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={40}
+                            placeholder="작품명 (예: 천관사복)"
+                            value={npTitle}
+                            onChange={(e) => setNpTitle(e.target.value)}
+                            className="sm:w-1/3 win-inset bg-white px-2 py-1 text-xs focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            maxLength={100}
+                            placeholder="한마디 근황 (예: 4권 읽는 중인데 너무 재밌음)"
+                            value={npComment}
+                            onChange={(e) => setNpComment(e.target.value)}
+                            className="flex-1 win-inset bg-white px-2 py-1 text-xs focus:outline-none"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={handleClearNowPlaying}
+                            disabled={npSaving}
+                            className="win-btn px-2 py-0.5 text-[11px]"
+                          >
+                            비우기
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setNpDropdownMode("none")}
+                            className="win-btn px-2 py-0.5 text-[11px]"
+                          >
+                            닫기
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={npSaving || (!npTitle.trim() && !npComment.trim())}
+                            className="win-btn px-2.5 py-0.5 text-[11px] font-bold text-[#000080]"
+                          >
+                            {npSaving ? "저장 중..." : "등록 및 알림 발송"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {/* 🔽 드롭다운: 전체 멤버 근황 목록 (옵션 A: 전원 표시 + 미등록 회색 표기) */}
+                    {npDropdownMode === "list" && (
+                      <div className="mt-1 p-2 win-inset bg-white space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between border-b border-gray-300 pb-1">
+                          <span className="font-bold text-[#000080] text-[11px]">
+                            📋 멤버별 요즘 보는 중
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setNpDropdownMode("none")}
+                            className="text-[11px] text-gray-600 hover:text-black"
+                          >
+                            닫기 ✕
+                          </button>
+                        </div>
+
+                        <ul className="space-y-1">
+                          {membersOnly.map((member) => {
+                            const row = nowPlayingList.find(
+                              (r) => r.user_name === member,
+                            );
+                            const hasContent =
+                              row && (row.work_title.trim() || row.comment.trim());
+
+                            return (
+                              <li
+                                key={member}
+                                className="flex items-start gap-1.5 text-[11px] leading-snug break-words"
+                              >
+                                <span className="font-bold shrink-0 text-black">
+                                  • {member}:
+                                </span>
+                                {hasContent ? (
+                                  <span className="text-black">
+                                    {row.work_title && (
+                                      <strong className="text-[#000080]">
+                                        《{row.work_title}》{" "}
+                                      </strong>
+                                    )}
+                                    {row.comment}
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-400">(미등록)</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* 두 번째 줄: 우편함·예고장·상장 */}
               <div className="flex flex-nowrap overflow-x-auto items-center gap-2 w-full min-w-0 pb-1" aria-label="모임원 기능">
