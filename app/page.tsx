@@ -1357,7 +1357,6 @@ const availableReviewYears = React.useMemo(() => {
   const [nowPlayingList, setNowPlayingList] = useState<NowPlayingRow[]>([]);
   const [npDropdownMode, setNpDropdownMode] = useState<"none" | "edit" | "list">("none");
   const [npUser, setNpUser] = useState<string>("");
-  const [npTitle, setNpTitle] = useState<string>("");
   const [npComment, setNpComment] = useState<string>("");
   const [npSaving, setNpSaving] = useState(false);
 
@@ -1393,8 +1392,13 @@ const availableReviewYears = React.useMemo(() => {
     setNpUser(defaultMember);
 
     const existing = nowPlayingList.find((r) => r.user_name === defaultMember);
-    setNpTitle(existing?.work_title || "");
-    setNpComment(existing?.comment || "");
+    const combined = [
+      existing?.work_title ? `《${existing.work_title}》` : "",
+      existing?.comment || "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    setNpComment(combined);
     setNpDropdownMode("edit");
   };
 
@@ -1402,16 +1406,20 @@ const availableReviewYears = React.useMemo(() => {
   const handleChangeNpMember = (member: string) => {
     setNpUser(member);
     const existing = nowPlayingList.find((r) => r.user_name === member);
-    setNpTitle(existing?.work_title || "");
-    setNpComment(existing?.comment || "");
+    const combined = [
+      existing?.work_title ? `《${existing.work_title}》` : "",
+      existing?.comment || "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    setNpComment(combined);
   };
 
   // 등록/수정 저장 + 웹 푸시 발송
   const handleSaveNowPlaying = async (e: React.FormEvent) => {
     e.preventDefault();
-    const titleTrim = npTitle.trim();
     const commentTrim = npComment.trim();
-    if (!npUser || (!titleTrim && !commentTrim) || npSaving) return;
+    if (!npUser || !commentTrim || npSaving) return;
 
     setNpSaving(true);
     try {
@@ -1419,7 +1427,7 @@ const availableReviewYears = React.useMemo(() => {
         {
           group_name: groupName,
           user_name: npUser,
-          work_title: titleTrim,
+          work_title: "",
           comment: commentTrim,
           updated_at: new Date().toISOString(),
         },
@@ -1432,16 +1440,9 @@ const availableReviewYears = React.useMemo(() => {
       setNpDropdownMode("none");
 
       // 🔔 그룹 멤버들에게 푸시 알림 발송 (작성자 본인 제외)
-      const pushBody =
-        titleTrim && commentTrim
-          ? `《${titleTrim}》 ${commentTrim}`
-          : titleTrim
-            ? `《${titleTrim}》 감상을 시작했어요!`
-            : commentTrim;
-
       await sendGroupPush({
         title: `💬 ${npUser}님의 요즘 근황`,
-        body: pushBody,
+        body: commentTrim,
         excludeUser: npUser,
       });
     } finally {
@@ -1460,7 +1461,6 @@ const availableReviewYears = React.useMemo(() => {
         .eq("group_name", groupName)
         .eq("user_name", npUser);
 
-      setNpTitle("");
       setNpComment("");
       await fetchNowPlaying();
       setNpDropdownMode("none");
@@ -3904,24 +3904,14 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                           </select>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row gap-1.5">
-                          <input
-                            type="text"
-                            maxLength={40}
-                            placeholder="작품명 (예: 천관사복)"
-                            value={npTitle}
-                            onChange={(e) => setNpTitle(e.target.value)}
-                            className="sm:w-1/3 win-inset bg-white px-2 py-1 text-xs focus:outline-none"
-                          />
-                          <input
-                            type="text"
-                            maxLength={100}
-                            placeholder="한마디 근황 (예: 4권 읽는 중인데 너무 재밌음)"
-                            value={npComment}
-                            onChange={(e) => setNpComment(e.target.value)}
-                            className="flex-1 win-inset bg-white px-2 py-1 text-xs focus:outline-none"
-                          />
-                        </div>
+                        <input
+                          type="text"
+                          maxLength={200}
+                          placeholder="요즘 보고 있는 작품이나 한마디를 자유롭게 적어주세요 (예: 천관사복 4권, 장송의 프리렌 정주행 중!)"
+                          value={npComment}
+                          onChange={(e) => setNpComment(e.target.value)}
+                          className="w-full win-inset bg-white px-2 py-1 text-xs focus:outline-none"
+                        />
 
                         <div className="flex items-center justify-end gap-1.5 pt-0.5">
                           <button
@@ -3941,10 +3931,10 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                           </button>
                           <button
                             type="submit"
-                            disabled={npSaving || (!npTitle.trim() && !npComment.trim())}
+                            disabled={npSaving || !npComment.trim()}
                             className="win-btn px-2.5 py-0.5 text-[11px] font-bold text-[#000080]"
                           >
-                            {npSaving ? "저장 중..." : "등록 및 알림 발송"}
+                            {npSaving ? "저장 중..." : "등록"}
                           </button>
                         </div>
                       </form>
