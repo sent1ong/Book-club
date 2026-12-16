@@ -3904,13 +3904,12 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                           </select>
                         </div>
 
-                        <input
-                          type="text"
-                          maxLength={200}
-                          placeholder="요즘 보고 있는 작품이나 한마디를 자유롭게 적어주세요 (예: 천관사복 4권, 장송의 프리렌 정주행 중!)"
+                        <textarea
+                          rows={2}
+                          placeholder="요즘 보고 있는 작품이나 한마디를 자유롭게 적어주세요"
                           value={npComment}
                           onChange={(e) => setNpComment(e.target.value)}
-                          className="w-full win-inset bg-white px-2 py-1 text-xs focus:outline-none"
+                          className="w-full win-inset bg-white px-2 py-1 text-xs focus:outline-none resize-y"
                         />
 
                         <div className="flex items-center justify-end gap-1.5 pt-0.5">
