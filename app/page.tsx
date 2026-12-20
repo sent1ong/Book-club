@@ -5993,7 +5993,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                       <div
                         role="status"
                         aria-live="polite"
-                        className="absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap z-30 bg-white border-2 border-[#9b477e] px-3 py-1.5 text-center text-xs font-bold text-[#9b477e] shadow-md"
+                        className="absolute -bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap z-30 bg-white border-2 border-[#9b477e] px-3 py-1 text-center text-xs font-bold text-[#9b477e] shadow-md"
                       >
                         {petCareAction === "feed"
                           ? currentPet.stage === "egg"
