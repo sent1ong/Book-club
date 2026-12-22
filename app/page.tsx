@@ -6392,6 +6392,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   📌 예고하기
                 </button>
               </div>
+            </div>
 
             {/* 예고장 목록만 스크롤 */}
             <div className="bg-white win-inset mx-2 mb-2 p-2 flex-1 min-h-0 overflow-y-auto space-y-2">
