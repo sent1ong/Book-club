@@ -5,6 +5,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { community, type Objection, type Objections } from "./client";
 import { PetPopup } from "../pets/PetDiary";
 
+type DefenseRow = { objection_id: string; user_name: string; content: string; created_at: string };
+
 // Tab-memory only: never store form fields, PINs or credentials.
 const listCache = new Map<string, { items: Objection[]; total: number; savedAt: number }>();
 const cacheKey = (group: string, book: string) => JSON.stringify([group, book]);
@@ -79,10 +81,18 @@ export const ReviewObjections = React.memo(function ReviewObjections({ group, bo
   const { requestClose, confirmation } = useDraftClose(action ? action.type === "edit" && actionContent !== action.row.content || !!actionPassword : !!content || !!password || member !== initialMember.current, busy, () => { setOpen(false); setAction(null); setContent(""); setPassword(""); setActionPassword(""); setActionContent(""); setError(""); submission.current = null; });
   const load = async (offset: number, signal?: AbortSignal) => {
     const version = ++requestVersion.current;
-    const data = await community<Objections>(group, { action: "objections-read", book, offset }, signal);
+    const [data, defenses] = await Promise.all([
+      community<Objections>(group, { action: "objections-read", book, offset }, signal),
+      community<DefenseRow[]>(group, { action: "defenses-read", book }, signal).catch(() => [] as DefenseRow[]),
+    ]);
+    const defenseMap = new Map(defenses.map(d => [d.objection_id, d]));
+    const merged = data.items.map(item => {
+      const def = defenseMap.get(item.id);
+      return def ? { ...item, closed: true, defense: { user_name: def.user_name, content: def.content, created_at: def.created_at } } : item;
+    });
     if (!signal?.aborted && version === requestVersion.current) {
       setRows(old => {
-        const items = offset ? [...old, ...data.items.filter(row => !old.some(item => item.id === row.id))] : data.items;
+        const items = offset ? [...old, ...merged.filter(row => !old.some(item => item.id === row.id))] : merged;
         rememberList(cacheKey(group, book), items, data.total_count);
         return items;
       });
@@ -132,7 +142,7 @@ export const ReviewObjections = React.memo(function ReviewObjections({ group, bo
           <p className="break-words whitespace-pre-wrap [overflow-wrap:anywhere] text-[#9f3038]"><strong>{row.user_name}</strong>: {row.content}{row.updated_at && <span className="ml-1 text-gray-500">(수정됨)</span>}
           {row.can_manage && <span className="inline-flex gap-2 ml-2 whitespace-nowrap align-baseline">{(["edit", "delete"] as const).map(type => <button key={type} type="button" className="text-[11px] text-blue-700" disabled={busy} aria-label={`${row.user_name}의 이의 제기 ${type === "edit" ? "수정" : "삭제"}`} onClick={() => { setAction({ row, type }); setActionContent(row.content); setActionPassword(""); setError(""); setNotice(""); setOpen(true); }}>{type === "edit" ? "수정" : "삭제"}</button>)}</span>}<DefenseButton group={group} book={book} objection={row} reviewer={reviewAuthor} title={title} members={members} onSaved={next => { if (next) { const updated = rows.map(item => item.id === next.id ? next : item); setRows(updated); rememberList(cacheKey(group, book), updated, total); } else { listCache.delete(cacheKey(group, book)); setRevision(n => n + 1); } }} /></p>
           {row.witness && <p className="ml-0 mt-1 whitespace-pre-wrap break-words text-[#704b30]"><b>📜 증인 — {row.witness.user_name}</b> · {row.witness.content}</p>}
-          {row.defense && <p className="ml-0 mt-1 whitespace-pre-wrap break-words text-[#4b3869]"><b>🗣️ 최종 변론 — {reviewAuthor}</b> · {row.defense.content}</p>}
+          {row.defense && <p className="ml-0 mt-1 whitespace-pre-wrap break-words text-[#4b3869]"><b>🗣️ 최종 변론 — {row.defense.user_name || reviewAuthor}</b> · {row.defense.content}</p>}
         </article>)}
         {loading && <p role="status" className="text-xs text-gray-500">{rows.length ? "최신 목록 확인 중…" : "이의 목록 불러오는 중…"}</p>}
         {!open && error && <p role="alert" className="text-xs text-red-800">{error} <button type="button" className="win-btn px-1" disabled={busy || loading} onClick={() => setRevision(x => x + 1)}>다시 불러오기</button></p>}
