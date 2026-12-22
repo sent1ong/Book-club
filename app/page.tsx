@@ -4012,14 +4012,6 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     )}
                   </button>
 
-                  {/* 독서 예고장 */}
-                  <button
-                    type="button"
-                    onClick={() => setOpenWindow("reading-plan")}
-                    className="win-btn px-2 py-0.5 text-xs font-bold whitespace-nowrap shrink-0"
-                  >
-                    📌 {selectedUser}의 예고장
-                  </button>
                 </>}
                 </div>
 
