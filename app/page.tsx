@@ -6373,7 +6373,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   }}
                 >
                   <option value="">모임원 선택</option>
-                  {members.map((name) => (
+                  {Array.from(new Set(activeReadingPlans.map((p) => p.user_name))).map((name) => (
                     <option key={name} value={name}>
                       {name}
                     </option>
@@ -6392,7 +6392,6 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   📌 예고하기
                 </button>
               </div>
-            </div>
 
             {/* 예고장 목록만 스크롤 */}
             <div className="bg-white win-inset mx-2 mb-2 p-2 flex-1 min-h-0 overflow-y-auto space-y-2">
