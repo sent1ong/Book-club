@@ -69,7 +69,11 @@ async function notifyAction(
       preview,
       created_at: new Date().toISOString(),
     }));
-    await db.from("mailbox_notifications").insert(mailRows).catch(() => {});
+    try {
+      await db.from("mailbox_notifications").insert(mailRows);
+    } catch {
+      // 알림 저장 실패가 본 요청을 막지 않도록 무시
+    }
   }
 
   // 2) 웹 푸시 알림 발송
