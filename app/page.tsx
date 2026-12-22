@@ -6335,7 +6335,13 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
 
       {/* ✉️ 전체 회원 독서 예고장 모아보기 */}
       {showAllPlans && (
-        <div data-bc-window="all-plans" role="dialog" aria-modal="true" tabIndex={-1} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3">
+        <div
+          data-bc-window="all-plans"
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3"
+        >
           <div className="w-full max-w-md max-h-[80dvh] flex flex-col bg-[#c0c0c0] win-outset p-1 shadow-2xl text-black">
             {/* 제목 표시줄 */}
             <div className="desktop-titlebar bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-xs font-bold shrink-0">
@@ -6351,9 +6357,42 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
               </button>
             </div>
 
-            <p className="text-xs px-2 pt-3 pb-2 shrink-0">
-              📬 우리 모임의 독서 예고장을 모아봤어요!
-            </p>
+            {/* 상단 안내 + 내 예고장 쓰기 */}
+            <div className="px-2 pt-3 pb-2 shrink-0 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs">
+                📬 우리 모임의 독서 예고장을 모아봤어요!
+              </p>
+
+              <div className="flex items-center gap-1">
+                <select
+                  aria-label="예고장 작성할 모임원 선택"
+                  className="win-inset bg-white px-1.5 py-0.5 text-xs"
+                  value={selectedUser === "전체" ? "" : selectedUser}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedUser(e.target.value);
+                  }}
+                >
+                  <option value="">모임원 선택</option>
+                  {members.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  className="win-btn px-2 py-0.5 text-xs shrink-0 disabled:opacity-50"
+                  disabled={selectedUser === "전체"}
+                  onClick={() => {
+                    setShowAllPlans(false);
+                    setOpenWindow("reading-plan");
+                  }}
+                >
+                  📌 예고하기
+                </button>
+              </div>
+            </div>
 
             {/* 예고장 목록만 스크롤 */}
             <div className="bg-white win-inset mx-2 mb-2 p-2 flex-1 min-h-0 overflow-y-auto space-y-2">
@@ -6368,7 +6407,11 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 </p>
               )}
               {plansCanRender &&
-                (activeReadingPlans.length > 0 || (!plansFetching && !reviewsFetching && !plansError && !reviewsError)) &&
+                (activeReadingPlans.length > 0 ||
+                  (!plansFetching &&
+                    !reviewsFetching &&
+                    !plansError &&
+                    !reviewsError)) &&
                 (activeReadingPlans.length === 0 ? (
                   <p className="text-xs text-center text-gray-500 py-8">
                     아직 등록된 예고장이 없어요.
@@ -6378,9 +6421,20 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     new Set(activeReadingPlans.map((plan) => plan.user_name)),
                   ).map((userName) => (
                     <div key={userName} className="space-y-2">
-                      {/* 회원별 제목 */}
-                      <div className="bc-ost border-b px-2 py-1.5 text-xs font-bold text-[#000080]">
-                        ✉️ {userName}의 예고
+                      {/* 회원별 제목 + 바로가기 버튼 */}
+                      <div className="bc-ost border-b px-2 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#000080]">
+                        <span>✉️ {userName}의 예고</span>
+                        <button
+                          type="button"
+                          className="win-btn px-1.5 py-0.5 text-[11px] font-normal text-black shrink-0"
+                          onClick={() => {
+                            setSelectedUser(userName);
+                            setShowAllPlans(false);
+                            setOpenWindow("reading-plan");
+                          }}
+                        >
+                          + 추가/관리
+                        </button>
                       </div>
 
                       {/* 해당 회원이 등록한 예고장 */}
@@ -6416,7 +6470,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
           </div>
         </div>
       )}
-
+      
       {/* 5. 나머지 신규 기능 플레이스홀더 창 */}
       {openWindow &&
         ![
