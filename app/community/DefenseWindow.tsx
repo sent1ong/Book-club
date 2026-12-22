@@ -41,7 +41,7 @@ export default function DefenseWindow({ group, book, objection, reviewer, title,
       if (submission.current?.text !== content.trim()) submission.current = { text: content.trim(), id: crypto.randomUUID() };
       const result = await community<Defense>(group, { action: "defenses-create", book, id: objection.id, member: reviewer, content: content.trim(), submission: submission.current.id });
       const next = [...rows.filter(row => row.objection_id !== result.objection_id), result];
-      cache.set(JSON.stringify([group, book]), { rows: next, at: Date.now() }); setRows(next); setContent(""); onSaved?.({ ...objection, closed: true });
+      cache.set(JSON.stringify([group, book]), { rows: next, at: Date.now() }); setRows(next); setContent(""); onSaved?.({ ...objection, closed: true, defense: { user_name: result.user_name, content: result.content, created_at: result.created_at } });
     } catch (e) { setError((e as Error).message); }
     finally { locked.current = false; setBusy(false); }
   };
