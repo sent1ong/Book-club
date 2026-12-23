@@ -2129,6 +2129,17 @@ const availableReviewYears = React.useMemo(() => {
       !reviews.some((review) => matchesReadingPlan(plan, review)),
   ), [readingPlans, reviews, groupName]);
 
+  const duplicatePlans = React.useMemo(() => {
+    const normalizedInput = normalizeBookTitle(planTitle);
+    if (!normalizedInput) return [];
+    const hasAuthor = planAuthor.trim().length > 0;
+    return activeReadingPlans.filter((p) => {
+      if (p.user_name === selectedUser) return false;
+      if (normalizeBookTitle(p.title) !== normalizedInput) return false;
+      return hasAuthor ? isSameAuthors(p.author || "", planAuthor) : true;
+    });
+  }, [planTitle, planAuthor, selectedUser, activeReadingPlans]);
+
   // 📌 독서 예고장 등록
   const addReadingPlan = async () => {
     if (planLoading || planWriteBusy.current) return;
@@ -5618,28 +5629,18 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
               />
 
               {/* 👀 중복 예고 실시간 알림 (제목 + 작가 비교) */}
-              {planTitle.trim() && (() => {
-                const normalizedInput = normalizeBookTitle(planTitle);
-                const hasAuthor = planAuthor.trim().length > 0;
-                const matched = activeReadingPlans.filter((p) => {
-                  if (p.user_name === selectedUser) return false;
-                  if (normalizeBookTitle(p.title) !== normalizedInput) return false;
-                  return hasAuthor ? isSameAuthors(p.author || "", planAuthor) : true;
-                });
-                if (matched.length === 0) return null;
-                return (
-                  <div className="border border-yellow-600 bg-yellow-50 px-2 py-1.5 text-[11px] text-yellow-900">
-                    👀{" "}
-                    {matched
-                      .map(
-                        (p) =>
-                          `${p.user_name}님${p.planned_date ? ` (${p.planned_date})` : ""}`,
-                      )
-                      .join(", ")}
-                    도 이 작품을 예고 중이에요! 같이 달릴까요?
-                  </div>
-                );
-              })()}
+              {duplicatePlans.length > 0 && (
+                <div className="border border-yellow-600 bg-yellow-50 px-2 py-1.5 text-[11px] text-yellow-900">
+                  👀{" "}
+                  {duplicatePlans
+                    .map(
+                      (p) =>
+                        `${p.user_name}님${p.planned_date ? ` (${p.planned_date})` : ""}`,
+                    )
+                    .join(", ")}
+                  도 이 작품을 예고 중이에요! 같이 달릴까요?
+                </div>
+              )}
 
               <input disabled={planLoading || planWriteUnconfirmed}
                 value={planAuthor}
@@ -5682,7 +5683,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   />
                 </div>
               </div>
-
+            
               {/* 📅 날짜 선택사항 안내 */}
               <p className="mt-1 text-[10px] text-gray-600">
                 💡 날짜는 선택하지 않아도 예고장을 등록할 수 있어요.
@@ -6515,7 +6516,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
           </div>
         </div>
       )}
-      
+
       {/* 5. 나머지 신규 기능 플레이스홀더 창 */}
       {openWindow &&
         ![
@@ -6537,50 +6538,48 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
           "bingo",
           "pets",
           "jukebox",
-        ].includes(openWindow) && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-3 bg-black/50">
-            <div className="w-full max-w-sm bg-[#c0c0c0] win-outset p-1 shadow-2xl flex flex-col">
-              <div className="desktop-titlebar bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-xs font-bold">
-                <span>
-                  {APP_LIST.find((a) => a.id === openWindow)?.name}.exe
-                </span>
-                <button
-                  onClick={() => setOpenWindow(null)}
-                  className="win-btn text-black font-extrabold w-4 h-4 flex items-center justify-center text-[10px]"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="bg-white win-inset p-6 my-2 text-xs flex flex-col items-center justify-center text-center space-y-2">
-                <div className="relative w-12 h-12">
-                  <Image
-                    src={
-                      APP_LIST.find((a) => a.id === openWindow)?.icon ||
-                      "/icons/start-logo.png"
-                    }
-                    alt=""
-                    fill
-                    className="object-contain"
-                  />
+        ].includes(openWindow) && (() => {
+          const activeApp = APP_LIST.find((a) => a.id === openWindow);
+          return (
+            <div className="absolute inset-0 z-50 flex items-center justify-center p-3 bg-black/50">
+              <div className="w-full max-w-sm bg-[#c0c0c0] win-outset p-1 shadow-2xl flex flex-col">
+                <div className="desktop-titlebar bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-xs font-bold">
+                  <span>{activeApp?.name}.exe</span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenWindow(null)}
+                    className="win-btn text-black font-extrabold w-4 h-4 flex items-center justify-center text-[10px]"
+                  >
+                    ✕
+                  </button>
                 </div>
-                <p className="font-bold text-sm">
-                  {APP_LIST.find((a) => a.id === openWindow)?.name}
-                </p>
-                <p className="text-gray-600">
-                  이 기능의 세부 모듈 화면을 준비 중입니다!
-                </p>
-              </div>
-              <div className="flex justify-end p-1">
-                <button
-                  onClick={() => setOpenWindow(null)}
-                  className="win-btn px-4 py-1 text-xs font-bold"
-                >
-                  닫기
-                </button>
+                <div className="bg-white win-inset p-6 my-2 text-xs flex flex-col items-center justify-center text-center space-y-2">
+                  <div className="relative w-12 h-12">
+                    <Image
+                      src={activeApp?.icon || "/icons/start-logo.png"}
+                      alt=""
+                      fill
+                      className="object-contain"
+                    />
+                  </div>
+                  <p className="font-bold text-sm">{activeApp?.name}</p>
+                  <p className="text-gray-600">
+                    이 기능의 세부 모듈 화면을 준비 중입니다!
+                  </p>
+                </div>
+                <div className="flex justify-end p-1">
+                  <button
+                    type="button"
+                    onClick={() => setOpenWindow(null)}
+                    className="win-btn px-4 py-1 text-xs font-bold"
+                  >
+                    닫기
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
       {/* 🪦 단두대 / 하차 묘지 (GRAVEYARD.exe) */}
       {openWindow === "graveyard" && (
