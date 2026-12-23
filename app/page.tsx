@@ -2853,6 +2853,7 @@ const availableReviewYears = React.useMemo(() => {
               loadCompletionSnapshot("reading_plans"),
               loadCompletionSnapshot("books"),
             ]);
+
         const candidate = { ...formData, group_name: groupName, ...(sourcePlan ? { source_plan_id: sourcePlan.plan.id } : {}) } as BookReview;
         const fulfilledPlan =
           !planSnapshot.error &&
@@ -2909,6 +2910,19 @@ const availableReviewYears = React.useMemo(() => {
           }
 
           if (fulfilledPlan) {
+            // 예고장 이행 푸시 알림 발송 (본인 제외)
+            void fetch("/api/bookclub/push", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "notify",
+                group: groupName,
+                title: `✅ ${formData.user_name}님이 예고한 작품을 완독했어요!`,
+                body: `「${formData.title.trim()}」 감상 기록이 올라왔습니다.`,
+                excludeUser: formData.user_name,
+              }),
+            }).catch(() => {});
+
             setPlanCelebration({
               group: groupName,
               user: formData.user_name,
@@ -2937,7 +2951,7 @@ const availableReviewYears = React.useMemo(() => {
       setLoading(false);
     }
   };
-
+        
   const handleGoalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (goalWriteLock.current || goalsYear < currentYear) return;
@@ -5603,6 +5617,30 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 className="w-full bg-white win-inset p-2 text-xs"
               />
 
+              {/* 👀 중복 예고 실시간 알림 (제목 + 작가 비교) */}
+              {planTitle.trim() && (() => {
+                const normalizedInput = normalizeBookTitle(planTitle);
+                const hasAuthor = planAuthor.trim().length > 0;
+                const matched = activeReadingPlans.filter((p) => {
+                  if (p.user_name === selectedUser) return false;
+                  if (normalizeBookTitle(p.title) !== normalizedInput) return false;
+                  return hasAuthor ? isSameAuthors(p.author || "", planAuthor) : true;
+                });
+                if (matched.length === 0) return null;
+                return (
+                  <div className="border border-yellow-600 bg-yellow-50 px-2 py-1.5 text-[11px] text-yellow-900">
+                    👀{" "}
+                    {matched
+                      .map(
+                        (p) =>
+                          `${p.user_name}님${p.planned_date ? ` (${p.planned_date})` : ""}`,
+                      )
+                      .join(", ")}
+                    도 이 작품을 예고 중이에요! 같이 달릴까요?
+                  </div>
+                );
+              })()}
+
               <input disabled={planLoading || planWriteUnconfirmed}
                 value={planAuthor}
                 onChange={(e) => setPlanAuthor(e.target.value)}
@@ -5727,7 +5765,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
           </div>
         </div>
       )}
-
+      
       {/* 4. 전체 댓글 (comments) */}
       {openWindow === "comments" && (
         <div data-bc-window="comments" role="dialog" aria-modal="true" tabIndex={-1} className="absolute inset-0 z-50 flex items-center justify-center p-3 bg-black/50">
@@ -6378,11 +6416,13 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   }}
                 >
                   <option value="">모임원 선택</option>
-                  {Array.from(new Set(activeReadingPlans.map((p) => p.user_name))).map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
+                  {userList
+                    .filter((name) => name !== "전체")
+                    .map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
                 </select>
 
                 <button
