@@ -4113,6 +4113,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   )}
                 </div>
               ) : (
+
         displayedReviews.map((book) => {
                   const bookComments = commentIndex.get(book.id) || [];
                   const isOpen = openCommentBookId === book.id;
@@ -4178,7 +4179,16 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
 
                         <div className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-1">
                           <div className="flex flex-wrap items-center gap-1 min-w-0 break-words [overflow-wrap:anywhere]">
-                            <span className="font-bold text-[#000080] text-sm">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedUser("전체");
+                                setSearchQuery(book.title);
+                                window.scrollTo({ top: 0, behavior: "smooth" });
+                              }}
+                              title={`「${book.title}」 감상 모아보기`}
+                              className="font-bold text-[#000080] text-sm text-left hover:underline decoration-dotted cursor-pointer"
+                            >
                               {book.genre === "웹툰"
                                 ? "📱 "
                                 : book.genre === "만화"
@@ -4193,7 +4203,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                                           ? "🎞️ "
                                           : "📖 "}
                               {<Highlight text={book.title} query={searchQuery} />}
-                            </span>
+                            </button>
                             {newBadgeNow !== null &&
                               book.created_at &&
                               Number.isFinite(Date.parse(book.created_at)) &&
@@ -4225,7 +4235,25 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                             {book.rating}
                           </span>
                           <div className="text-gray-600 text-xs leading-relaxed min-w-0 break-words [overflow-wrap:anywhere]">
-                            {book.author ? <><Highlight text={book.author} query={searchQuery} /> · </> : ""}
+                            {book.author ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedUser("전체");
+                                    setSearchQuery(book.author!);
+                                    window.scrollTo({ top: 0, behavior: "smooth" });
+                                  }}
+                                  title={`${book.author} 작가 작품 모아보기`}
+                                  className="underline decoration-dotted hover:text-[#000080] cursor-pointer"
+                                >
+                                  <Highlight text={book.author} query={searchQuery} />
+                                </button>
+                                {" · "}
+                              </>
+                            ) : (
+                              ""
+                            )}
                             {book.genre} |{" "}
                             <span className="font-bold text-gray-800">
                               {book.user_name}
