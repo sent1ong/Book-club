@@ -2153,6 +2153,19 @@ const availableReviewYears = React.useMemo(() => {
         return;
       }
 
+      // 푸시 알림 발송 (본인 제외)
+      void fetch("/api/bookclub/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "notify",
+          group: groupName,
+          title: `📌 ${selectedUser}님의 독서 예고`,
+          body: `「${planTitle.trim()}」 (${planAuthor.trim()})`,
+          excludeUser: selectedUser,
+        }),
+      }).catch(() => {});
+
       planInsert.current = null; setPlanWriteUnconfirmed(false);
       setPlanTitle("");
       setPlanAuthor("");
