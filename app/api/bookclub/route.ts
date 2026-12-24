@@ -25,6 +25,9 @@ const ok = (data: unknown, count?: number | null) =>
     { headers: { "Cache-Control": "no-store" } },
   );
 
+// 입력 중 상태 메모리 저장소 (DB 수정 없이 가볍게 동작)
+const typingState = new Map<string, Map<string, number>>();
+
 async function rowInGroup(table: string, id: unknown, group: string) {
   if (!positiveId(id)) throw new ApiError("잘못된 번호입니다.");
   const result = await admin()
@@ -156,6 +159,19 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.kind === "chat") {
+      if (body.action === "typing") {
+        const userName = typeof body.user_name === "string" ? body.user_name.trim().slice(0, 30) : "";
+        if (!userName) return ok(false);
+        let groupMap = typingState.get(group);
+        if (!groupMap) {
+          groupMap = new Map();
+          typingState.set(group, groupMap);
+        }
+        if (body.is_typing) groupMap.set(userName, Date.now());
+        else groupMap.delete(userName);
+        return ok(true);
+      }
+
       if (body.action === "notify") {
         const endpoint = typeof body.endpoint === "string" ? body.endpoint.trim() : "";
         const enabled = Boolean(body.enabled);
@@ -188,7 +204,21 @@ export async function POST(request: NextRequest) {
         const result = await query;
         if (result.error) throw new ApiError("불판 대화를 불러오지 못했습니다.", 503);
         const items = (result.data || []).reverse();
-        return ok({ items, has_more: (result.data || []).length === 50 });
+
+        const now = Date.now();
+        const groupMap = typingState.get(group);
+        const typingUsers: string[] = [];
+        if (groupMap) {
+          for (const [name, ts] of groupMap.entries()) {
+            if (now - ts < 6000) typingUsers.push(name);
+            else groupMap.delete(name);
+          }
+        }
+        return ok({
+          items,
+          has_more: (result.data || []).length === 50,
+          typing_users: typingUsers,
+        });
       }
 
       if (body.action === "unread") {
@@ -253,6 +283,9 @@ export async function POST(request: NextRequest) {
         if (result.error) {
           throw new ApiError(`메시지를 보내지 못했습니다. (${result.error.message})`, 503);
         }
+
+        // 전송 즉시 입력 중 상태 해제
+        typingState.get(group)?.delete(userName);
 
         await sendNewChatPush(group, {
           userName,
