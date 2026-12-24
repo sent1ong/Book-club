@@ -193,8 +193,10 @@ export async function POST(request: NextRequest) {
 
       if (body.action === "create") {
         await rateLimit(request, group, "writes", 60);
-        const userName = text(body.user_name, 30, true);
-        const content = text(body.content, 500, true);
+        text(body.user_name, 30, true);
+        text(body.content, 500, true);
+        const userName = String(body.user_name).trim();
+        const content = String(body.content).trim();
         const isSpoiler = Boolean(body.is_spoiler);
         const password = typeof body.password === "string" ? body.password : "";
         if (password && !/^\d{4}$/.test(password)) {
