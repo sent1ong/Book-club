@@ -209,10 +209,10 @@ export async function POST(request: NextRequest) {
         const groupMap = typingState.get(group);
         const typingUsers: string[] = [];
         if (groupMap) {
-          for (const [name, ts] of groupMap.entries()) {
+          groupMap.forEach((ts, name) => {
             if (now - ts < 6000) typingUsers.push(name);
             else groupMap.delete(name);
-          }
+          });
         }
         return ok({
           items,
