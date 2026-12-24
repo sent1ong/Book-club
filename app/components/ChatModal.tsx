@@ -14,11 +14,29 @@ export type ChatMessage = {
   created_at: string;
 };
 
-const QUICK_EMOJIS = [
-  "🔥", "😭", "😂", "🫣", "😱", "🤯", "❤️", "👍",
-  "👀", "☕", "📖", "✨", "🤫", "🚨", "👏", "🥲",
-  "😡", "🥹", "🙏", "🎉", "💀", "🍿", "🫶", "🫡",
-];
+const EMOJI_CATEGORIES = {
+  "😀 표정": [
+    "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩",
+    "😘","😗","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫",
+    "🤔","🫡","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪",
+    "🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳",
+    "🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦",
+    "😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡",
+    "😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖",
+  ],
+  "🫶 손/하트": [
+    "👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉",
+    "👆","👇","☝️","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏",
+    "✍️","💅","🤳","💪","👀","👁️","👅","👄","🫦","💋","❤️","🧡","💛","💚","💙","💜",
+    "🤎","🖤","🤍","💔","❤️‍🔥","❤️‍🩹","❣️","💕","💞","💓","💗","💖","💘","💝","💟","💯",
+  ],
+  "📚 독서/리액션": [
+    "🔥","✨","⭐","🌟","💫","⚡","💥","💢","💦","💨","🕳️","💤","🎉","🎊","🎈","🎁",
+    "🏆","🥇","🚨","⚠️","❌","⭕","❓","❗","‼️","⁉️","✅","☑️","☕","🍵","🍺","🍷",
+    "🍿","🍕","🍰","🍫","🍪","📖","📚","📘","📗","📕","📙","📓","📝","✏️","📌","🔍",
+    "🎧","🎵","🎶","🎬","📺","🌙","☀️","🌈","☔","❄️","🌸","🍀","🐱","🐶","🐰","🐻",
+  ],
+};
 
 const USER_COLORS = [
   "text-[#000080]", "text-[#9f3038]", "text-[#1e6f43]", "text-[#704b30]",
@@ -89,6 +107,7 @@ export function ChatModal({
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [emojiTab, setEmojiTab] = useState<keyof typeof EMOJI_CATEGORIES>("😀 표정");
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const [sending, setSending] = useState(false);
 
@@ -445,21 +464,43 @@ export function ChatModal({
 
         <div className="relative space-y-1">
           {showEmoji && (
-            <div className="absolute bottom-full left-0 mb-1 z-50 win-outset bg-[#c0c0c0] p-1 grid grid-cols-8 gap-0.5">
-              {QUICK_EMOJIS.map((emoji) => (
+            <div className="absolute bottom-full left-0 mb-1 z-50 win-outset bg-[#c0c0c0] p-1 w-72 max-w-[90vw]">
+              <div className="flex gap-0.5 mb-1">
+                {(Object.keys(EMOJI_CATEGORIES) as Array<keyof typeof EMOJI_CATEGORIES>).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setEmojiTab(tab)}
+                    className={`win-btn px-1.5 py-0.5 text-[10px] flex-1 ${
+                      emojiTab === tab ? "bg-white font-bold" : ""
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
                 <button
-                  key={emoji}
                   type="button"
-                  onClick={() => {
-                    setContent((prev) => prev + emoji);
-                    setShowEmoji(false);
-                    updateTypingPresence(true);
-                  }}
-                  className="win-btn w-7 h-7 flex items-center justify-center text-sm"
+                  onClick={() => setShowEmoji(false)}
+                  className="win-btn px-1.5 py-0.5 text-[10px] font-bold"
                 >
-                  {emoji}
+                  ✕
                 </button>
-              ))}
+              </div>
+              <div className="win-inset bg-white p-1 grid grid-cols-8 gap-0.5 max-h-44 overflow-y-auto">
+                {EMOJI_CATEGORIES[emojiTab].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      setContent((prev) => prev + emoji);
+                      updateTypingPresence(true);
+                    }}
+                    className="w-7 h-7 flex items-center justify-center text-base hover:bg-[#e0e0e0]"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
