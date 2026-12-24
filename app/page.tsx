@@ -437,6 +437,41 @@ const handleToggleChatNotify = () => {
 };
 
 const isChatNotifyActive = chatNotifyEnabled; // 기존 전체 알림 state가 있다면 `globalNotifyEnabled && chatNotifyEnabled`로 연결
+
+  useEffect(() => {
+  if (!groupName || !isChatNotifyActive || chatOpen) return;
+
+  let cancelled = false;
+  const checkUnreadChat = async () => {
+    try {
+      const lastRead = Number(localStorage.getItem(`bc98:chat-last-read:${groupName}`) || 0);
+      const res = await fetch("/api/bookclub", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          group: groupName,
+          kind: "chat",
+          action: "unread",
+          after_id: lastRead,
+        }),
+      });
+      const json = await res.json();
+      if (!cancelled && res.ok && !json.error && json.data) {
+        setHasUnreadChat(Boolean(json.data.has_unread));
+      }
+    } catch {}
+  };
+
+  void checkUnreadChat();
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") void checkUnreadChat();
+  }, 15000); // 15초마다 새 채팅 확인
+
+  return () => {
+    cancelled = true;
+    clearInterval(timer);
+  };
+}, [groupName, isChatNotifyActive, chatOpen]);
   
   const [plansFetching, setPlansFetching] = useState(false);
   const [plansError, setPlansError] = useState("");
