@@ -154,6 +154,113 @@ export async function POST(request: NextRequest) {
       return ok(result.data);
     }
 
+    if (body.kind === "chat") {
+      if (body.action === "read") {
+        const beforeId = positiveId(body.before_id) ? Number(body.before_id) : null;
+        const search = typeof body.q === "string" ? body.q.trim().slice(0, 100) : "";
+        const author = typeof body.author === "string" ? body.author.trim().slice(0, 30) : "";
+
+        let query = db
+          .from("chat_messages")
+          .select("id, user_name, content, reply_to_id, reply_to_user, reply_to_preview, is_spoiler, created_at")
+          .eq("group_name", group)
+          .order("id", { ascending: false })
+          .limit(50);
+
+        if (beforeId) query = query.lt("id", beforeId);
+        if (author && author !== "전체") query = query.eq("user_name", author);
+        if (search) query = query.ilike("content", `%${search}%`);
+
+        const result = await query;
+        if (result.error) throw new ApiError("불판 대화를 불러오지 못했습니다.", 503);
+        const items = (result.data || []).reverse();
+        return ok({ items, has_more: (result.data || []).length === 50 });
+      }
+
+      if (body.action === "unread") {
+        const afterId = positiveId(body.after_id) ? Number(body.after_id) : 0;
+        const result = await db
+          .from("chat_messages")
+          .select("id")
+          .eq("group_name", group)
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (result.error) throw new ApiError("불판 상태를 확인하지 못했습니다.", 503);
+        const latestId = result.data?.id ?? 0;
+        return ok({ latest_id: latestId, has_unread: latestId > afterId });
+      }
+
+      if (body.action === "create") {
+        await rateLimit(request, group, "writes", 60);
+        const userName = text(body.user_name, 30, true);
+        const content = text(body.content, 500, true);
+        const isSpoiler = Boolean(body.is_spoiler);
+        const password = typeof body.password === "string" ? body.password : "";
+        if (password && !/^\d{4}$/.test(password)) {
+          throw new ApiError("비밀번호는 숫자 4자리로 입력해 주세요.");
+        }
+
+        let replyToId: number | null = null;
+        let replyToUser: string | null = null;
+        let replyToPreview: string | null = null;
+
+        if (positiveId(body.reply_to_id)) {
+          const target = await db
+            .from("chat_messages")
+            .select("id, user_name, content")
+            .eq("group_name", group)
+            .eq("id", body.reply_to_id)
+            .maybeSingle();
+          if (target.data) {
+            replyToId = target.data.id;
+            replyToUser = target.data.user_name;
+            replyToPreview = String(target.data.content || "").slice(0, 40);
+          }
+        }
+
+        const result = await db
+          .from("chat_messages")
+          .insert({
+            group_name: group,
+            user_name: userName,
+            content,
+            password_hash: password || null,
+            reply_to_id: replyToId,
+            reply_to_user: replyToUser,
+            reply_to_preview: replyToPreview,
+            is_spoiler: isSpoiler,
+          })
+          .select("id, user_name, content, reply_to_id, reply_to_user, reply_to_preview, is_spoiler, created_at")
+          .single();
+
+        if (result.error) throw new ApiError("메시지를 보내지 못했습니다.", 503);
+        return ok(result.data);
+      }
+
+      if (body.action === "delete") {
+        if (!positiveId(body.id) || typeof body.password !== "string" || !/^\d{4}$/.test(body.password)) {
+          throw new ApiError("비밀번호는 숫자 4자리로 입력해 주세요.");
+        }
+        await rateLimit(request, group, "chat-password", 15, 900);
+        const target = await db
+          .from("chat_messages")
+          .select("id, password_hash")
+          .eq("group_name", group)
+          .eq("id", body.id)
+          .maybeSingle();
+        if (!target.data) throw new ApiError("메시지를 찾을 수 없습니다.", 404);
+        if (!target.data.password_hash || target.data.password_hash !== body.password) {
+          throw new ApiError("비밀번호가 일치하지 않습니다.", 403);
+        }
+        const del = await db.from("chat_messages").delete().eq("group_name", group).eq("id", body.id);
+        if (del.error) throw new ApiError("메시지를 삭제하지 못했습니다.", 503);
+        return ok(true);
+      }
+
+      throw new ApiError("허용되지 않은 불판 작업입니다.");
+    }
+
     if (body.kind !== "query") throw new ApiError("허용되지 않은 작업입니다.");
     const plan = planQuery(body, group);
     if (plan.action !== "select") await rateLimit(request, group, "writes", 60);
@@ -297,4 +404,3 @@ if (plan.table === "books" && plan.action === "insert" && plan.rows[0]) {
     return fail(error);
   }
 }
-  
