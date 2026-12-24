@@ -432,6 +432,28 @@ const handleToggleChatNotify = () => {
     try {
       localStorage.setItem(`bc98:chat-notify:${groupName}`, String(next));
     } catch {}
+
+    // 브라우저 푸시 구독이 있으면 서버 DB의 chat_enabled도 동기화
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.pushManager.getSubscription())
+        .then((sub) => {
+          if (!sub) return;
+          return fetch("/api/bookclub", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              group: groupName,
+              kind: "chat",
+              action: "notify",
+              endpoint: sub.endpoint,
+              enabled: next,
+            }),
+          });
+        })
+        .catch(() => {});
+    }
+
     return next;
   });
 };
