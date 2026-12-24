@@ -3926,6 +3926,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   )}
                 </button>
               </div>
+            </div>
               
             {/* 회원 선택 및 모임원 기능 */}
             <div className="py-1 border-t border-gray-400 flex flex-col gap-2 w-full min-w-0">
