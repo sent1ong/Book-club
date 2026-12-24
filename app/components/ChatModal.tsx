@@ -15,7 +15,7 @@ export type ChatMessage = {
 };
 
 const EMOJI_CATEGORIES = {
-  "😀 표정": [
+  "😀": [
     "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","😉","😊","😇","🥰","😍","🤩",
     "😘","😗","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫",
     "🤔","🫡","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪",
@@ -24,18 +24,26 @@ const EMOJI_CATEGORIES = {
     "😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡",
     "😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖",
   ],
-  "🫶 손/하트": [
+  "🫶": [
     "👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉",
     "👆","👇","☝️","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏",
     "✍️","💅","🤳","💪","👀","👁️","👅","👄","🫦","💋","❤️","🧡","💛","💚","💙","💜",
     "🤎","🖤","🤍","💔","❤️‍🔥","❤️‍🩹","❣️","💕","💞","💓","💗","💖","💘","💝","💟","💯",
   ],
-  "📚 독서/리액션": [
+  "📚": [
     "🔥","✨","⭐","🌟","💫","⚡","💥","💢","💦","💨","🕳️","💤","🎉","🎊","🎈","🎁",
     "🏆","🥇","🚨","⚠️","❌","⭕","❓","❗","‼️","⁉️","✅","☑️","☕","🍵","🍺","🍷",
     "🍿","🍕","🍰","🍫","🍪","📖","📚","📘","📗","📕","📙","📓","📝","✏️","📌","🔍",
     "🎧","🎵","🎶","🎬","📺","🌙","☀️","🌈","☔","❄️","🌸","🍀","🐱","🐶","🐰","🐻",
+    "🔪","🗡️","⚔️","🔫","💣","🧨","🪓","🏹","🪃","🛡️","🩸","⚰️","🪦","⛓️","🚬","🥃",
+    "🔞","🌶️","🍑","🍆","🍒","🍌","🍓","🥵","😈","👅","🫦","💋","🛏️","🛁","🚿","🥀",
   ],
+};
+
+const EMOJI_TAB_LABELS: Record<keyof typeof EMOJI_CATEGORIES, string> = {
+  "😀": "표정",
+  "🫶": "손/하트",
+  "📚": "독서/리액션",
 };
 
 const USER_COLORS = [
@@ -107,7 +115,7 @@ export function ChatModal({
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [showEmoji, setShowEmoji] = useState(false);
-  const [emojiTab, setEmojiTab] = useState<keyof typeof EMOJI_CATEGORIES>("😀 표정");
+  const [emojiTab, setEmojiTab] = useState<keyof typeof EMOJI_CATEGORIES>("😀");
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const [sending, setSending] = useState(false);
 
@@ -470,8 +478,9 @@ export function ChatModal({
                   <button
                     key={tab}
                     type="button"
+                    aria-label={EMOJI_TAB_LABELS[tab]}
                     onClick={() => setEmojiTab(tab)}
-                    className={`win-btn px-1.5 py-0.5 text-[10px] flex-1 ${
+                    className={`win-btn px-2 py-0.5 text-sm flex-1 ${
                       emojiTab === tab ? "bg-white font-bold" : ""
                     }`}
                   >
@@ -481,7 +490,8 @@ export function ChatModal({
                 <button
                   type="button"
                   onClick={() => setShowEmoji(false)}
-                  className="win-btn px-1.5 py-0.5 text-[10px] font-bold"
+                  className="win-btn px-2 py-0.5 text-[10px] font-bold"
+                  aria-label="이모지 창 닫기"
                 >
                   ✕
                 </button>
