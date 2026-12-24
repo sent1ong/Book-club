@@ -75,7 +75,15 @@ export function ChatModal({
   const [activeQuery, setActiveQuery] = useState("");
   const [authorFilter, setAuthorFilter] = useState("전체");
 
-  const [member, setMember] = useState(members.includes(defaultUser) ? defaultUser : (members[0] || ""));
+  const [member, setMember] = useState(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`bc98:chat-member:${group}`);
+        if (saved && members.includes(saved)) return saved;
+      } catch {}
+    }
+    return members.includes(defaultUser) ? defaultUser : (members[0] || "");
+  });
   const [content, setContent] = useState("");
   const [password, setPassword] = useState("");
   const [isSpoiler, setIsSpoiler] = useState(false);
@@ -431,7 +439,13 @@ export function ChatModal({
           <form onSubmit={send} className="flex items-stretch gap-1">
             <select
               value={member}
-              onChange={(e) => setMember(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setMember(next);
+                try {
+                  localStorage.setItem(`bc98:chat-member:${group}`, next);
+                } catch {}
+              }}
               className="win-inset bg-white px-1 py-1 shrink-0"
               aria-label="작성자 선택"
             >
