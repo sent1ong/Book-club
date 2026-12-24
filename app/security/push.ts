@@ -130,3 +130,22 @@ export async function sendNewDisputePush(
     body: preview ? `${book} - "${preview}"` : `${book}에 이의제기가 등록됐어요!`,
   });
 }
+
+export async function sendNewChatPush(
+  group: string,
+  info: {
+    userName?: string | null;
+    content?: string | null;
+    isSpoiler?: boolean;
+  },
+) {
+  const who = info.userName?.trim() || "모임원";
+  const preview = info.isSpoiler
+    ? "스포일러가 포함된 새 메시지가 올라왔어요!"
+    : (info.content || "").trim().slice(0, 40);
+
+  await sendGroupPush(group, {
+    title: `🔥 ${who}님의 불판 메시지`,
+    body: preview ? `"${preview}"` : "불판에 새 메시지가 올라왔어요!",
+  });
+}
