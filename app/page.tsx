@@ -6613,7 +6613,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
       {chatOpen && (
         <ChatModal
           group={groupName}
-          apiPath="/api/community" // 실제 route.ts URL 경로에 맞추기
+          apiPath="/api/bookclub" // 실제 route.ts URL 경로에 맞추기
           members={userList.filter((u) => u !== "전체")}
           defaultUser={selectedUser}
           chatNotifyEnabled={chatNotifyEnabled}
