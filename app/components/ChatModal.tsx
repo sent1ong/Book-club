@@ -181,7 +181,7 @@ export function ChatModal({
   const effectiveNotify = globalNotifyEnabled && chatNotifyEnabled;
 
   return (
-    <PetPopup title="CHAT.exe - 독서 불판" close={close}>
+    <PetPopup title="CHAT.exe - 불판" close={close}>
       <div className="flex flex-col gap-2 w-full max-w-lg h-[72dvh] min-h-[380px] text-xs">
         {/* 상단 컨트롤: 알림 토글 + 검색 + 작성자 필터 */}
         <div className="flex flex-wrap items-center gap-1">
