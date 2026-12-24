@@ -506,11 +506,21 @@ export function ChatModal({
             </select>
             <input
               type="text"
+              enterKeyHint="send"
               value={content}
               onChange={(e) => {
                 const val = e.target.value;
                 setContent(val);
                 updateTypingPresence(val.trim().length > 0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (!sending && content.trim()) {
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }
               }}
               placeholder="불판에 한마디 남기기..."
               className="win-inset bg-white px-2 py-1 flex-1 min-w-0 text-base sm:text-xs"
