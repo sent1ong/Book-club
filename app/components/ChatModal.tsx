@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
+import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
 import { PetPopup } from "../pets/PetDiary";
 
 export type ChatMessage = {
@@ -43,6 +44,11 @@ function formatTime(iso: string) {
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const realtimeClient =
+  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
 export function ChatModal({
   group,
@@ -93,9 +99,12 @@ export function ChatModal({
   const [sending, setSending] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const lastTypingPingRef = useRef(0);
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
   const lastMsgIdRef = useRef(0);
+  const memberRef = useRef(member);
+  memberRef.current = member;
 
   const isNearBottom = () => {
     const el = listRef.current;
@@ -130,25 +139,6 @@ export function ChatModal({
     return json.data;
   };
 
-  // 내가 입력 중임을 서버에 알림 (3초에 한 번만 전송)
-  const notifyTyping = (isTyping: boolean) => {
-    if (!member) return;
-    const now = Date.now();
-    if (isTyping && now - lastTypingPingRef.current < 3000) return;
-    lastTypingPingRef.current = now;
-    fetch(apiPath, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        group,
-        kind: "chat",
-        action: "typing",
-        user_name: member,
-        is_typing: isTyping,
-      }),
-    }).catch(() => {});
-  };
-
   const fetchMessages = async (opts?: { beforeId?: number; scrollBottom?: boolean; silent?: boolean }) => {
     if (opts?.silent && inFlightRef.current) return;
     inFlightRef.current = true;
@@ -165,15 +155,6 @@ export function ChatModal({
       });
       const items: ChatMessage[] = data.items || [];
       setHasMore(Boolean(data.has_more));
-
-      if (Array.isArray(data.typing_users)) {
-        const nextTyping = data.typing_users.filter((name: string) => name !== member);
-        setTypingUsers((prev) =>
-          prev.length === nextTyping.length && prev.every((v, i) => v === nextTyping[i])
-            ? prev
-            : nextTyping,
-        );
-      }
 
       if (opts?.beforeId) {
         setMessages((prev) => {
@@ -192,7 +173,7 @@ export function ChatModal({
             prev[0].id === items[0].id &&
             prev[prev.length - 1].id === items[items.length - 1].id
           ) {
-            return prev; // 변경 없으면 리렌더링 생략 (렉 방지 핵심)
+            return prev;
           }
           return items;
         });
@@ -216,16 +197,81 @@ export function ChatModal({
     }
   };
 
+  // 초기 메시지 로드 + 검색/필터 변경 시 재조회
   useEffect(() => {
     void fetchMessages({ scrollBottom: true });
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible" && !activeQuery && authorFilter === "전체") {
-        void fetchMessages({ silent: true });
-      }
-    }, 5000);
-    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group, activeQuery, authorFilter, member]);
+  }, [group, activeQuery, authorFilter]);
+
+  // Supabase Realtime (Broadcast + Presence) 연결
+  useEffect(() => {
+    if (!realtimeClient) return;
+
+    const channel = realtimeClient.channel(`bc-chat:${group}`, {
+      config: {
+        broadcast: { self: false },
+        presence: { key: `${group}:${Math.random().toString(36).slice(2, 9)}` },
+      },
+    });
+
+    channel
+      .on("broadcast", { event: "new-message" }, ({ payload }) => {
+        const incoming = payload as ChatMessage | undefined;
+        if (!incoming || typeof incoming.id !== "number") return;
+        lastMsgIdRef.current = Math.max(lastMsgIdRef.current, incoming.id);
+        setMessages((prev) =>
+          prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+        );
+        if (onReadLatest) onReadLatest(incoming.id);
+        scrollToBottom(false);
+      })
+      .on("broadcast", { event: "delete-message" }, ({ payload }) => {
+        const id = (payload as { id?: number })?.id;
+        if (typeof id !== "number") return;
+        setMessages((prev) => prev.filter((m) => m.id !== id));
+      })
+      .on("presence", { event: "sync" }, () => {
+        const state = channel.presenceState<{ user_name?: string; typing?: boolean }>();
+        const active = new Set<string>();
+        Object.values(state).forEach((entries) => {
+          entries.forEach((entry) => {
+            if (entry.typing && entry.user_name && entry.user_name !== memberRef.current) {
+              active.add(entry.user_name);
+            }
+          });
+        });
+        setTypingUsers(Array.from(active));
+      })
+      .subscribe();
+
+    channelRef.current = channel;
+
+    return () => {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      realtimeClient.removeChannel(channel);
+      channelRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group]);
+
+  // 실시간 "입력 중..." 상태 브로드캐스트 (Presence)
+  const updateTypingPresence = (isTyping: boolean) => {
+    const ch = channelRef.current;
+    if (!ch || !member) return;
+
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+
+    void ch.track({ user_name: member, typing: isTyping });
+
+    if (isTyping) {
+      typingTimerRef.current = setTimeout(() => {
+        void ch.track({ user_name: memberRef.current, typing: false });
+      }, 3000);
+    }
+  };
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,9 +295,16 @@ export function ChatModal({
       setIsSpoiler(false);
       setReplyTo(null);
       setShowEmoji(false);
-      notifyTyping(false);
+      updateTypingPresence(false);
       if (onReadLatest) onReadLatest(created.id);
       scrollToBottom(true);
+
+      // 같은 모임 다른 사람들에게 0.1초 만에 새 메시지 전송 신호
+      channelRef.current?.send({
+        type: "broadcast",
+        event: "new-message",
+        payload: created,
+      });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -265,6 +318,11 @@ export function ChatModal({
     try {
       await callApi({ action: "delete", id: msg.id, password: pw });
       setMessages((prev) => prev.filter((item) => item.id !== msg.id));
+      channelRef.current?.send({
+        type: "broadcast",
+        event: "delete-message",
+        payload: { id: msg.id },
+      });
     } catch (e) {
       alert((e as Error).message);
     }
@@ -380,7 +438,7 @@ export function ChatModal({
           })}
         </div>
 
-        {/* 입력 중 표시 */}
+        {/* 실시간 입력 중 표시 */}
         {typingUsers.length > 0 && (
           <p className="text-[11px] text-gray-600 italic px-0.5 leading-none">
             ✍️ {typingUsers.join(", ")}님이 입력 중...
@@ -400,7 +458,7 @@ export function ChatModal({
                   onClick={() => {
                     setContent((prev) => prev + emoji);
                     setShowEmoji(false);
-                    notifyTyping(true);
+                    updateTypingPresence(true);
                   }}
                   className="win-btn w-7 h-7 flex items-center justify-center text-sm"
                 >
@@ -457,7 +515,7 @@ export function ChatModal({
               onChange={(e) => {
                 const val = e.target.value;
                 setContent(val);
-                notifyTyping(val.trim().length > 0);
+                updateTypingPresence(val.trim().length > 0);
               }}
               placeholder="불판에 한마디 남기기..."
               className="win-inset bg-white px-2 py-1 flex-1 min-w-0 text-base sm:text-xs"
