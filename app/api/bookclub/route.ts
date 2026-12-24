@@ -11,6 +11,7 @@ import { planQuery, positiveId, text } from "../../security/query-policy";
 import { isRegisteredGroup } from "../../security/groups";
 import { readCareTimes } from "../../pets/careTimes.server";
 import {
+  sendNewChatPush,
   sendNewCommentPush,
   sendNewDisputePush,
   sendNewReviewPush,
@@ -237,8 +238,15 @@ export async function POST(request: NextRequest) {
           .single();
 
         if (result.error) {
-  throw new ApiError(`메시지를 보내지 못했습니다. (${result.error.message})`, 503);
-}
+          throw new ApiError(`메시지를 보내지 못했습니다. (${result.error.message})`, 503);
+        }
+
+        await sendNewChatPush(group, {
+          userName,
+          content,
+          isSpoiler,
+        });
+
         return ok(result.data);
       }
 
