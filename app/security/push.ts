@@ -17,21 +17,30 @@ function ensureVapid() {
 
 async function sendGroupPush(
   group: string,
-  message: { title: string; body: string; excludeEndpoint?: string | null },
+  message: {
+    title: string;
+    body: string;
+    excludeEndpoint?: string | null;
+    skipChatDisabled?: boolean;
+  },
 ) {
   try {
     if (!ensureVapid()) return;
 
     const { data: rows, error } = await admin()
       .from("push_subscriptions")
-      .select("id,endpoint,p256dh,auth")
+      .select("id,endpoint,p256dh,auth,chat_enabled")
       .eq("group_name", group);
 
     if (error || !rows?.length) return;
 
-    const targets = message.excludeEndpoint
+    let targets = message.excludeEndpoint
       ? rows.filter((row) => row.endpoint !== message.excludeEndpoint)
       : rows;
+
+    if (message.skipChatDisabled) {
+      targets = targets.filter((row) => row.chat_enabled !== false);
+    }
 
     if (!targets.length) return;
 
@@ -147,5 +156,6 @@ export async function sendNewChatPush(
   await sendGroupPush(group, {
     title: `🔥 ${who}님의 불판 메시지`,
     body: preview ? `"${preview}"` : "불판에 새 메시지가 올라왔어요!",
+    skipChatDisabled: true,
   });
 }
