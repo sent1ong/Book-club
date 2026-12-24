@@ -20,11 +20,19 @@ const QUICK_EMOJIS = [
 ];
 
 const USER_COLORS = [
-  "text-[#000080]", "text-[#9f3038]", "text-[#1e6f43]",
-  "text-[#704b30]", "text-[#4b3869]", "text-[#0e6b7c]",
+  "text-[#000080]", // 네이비
+  "text-[#9f3038]", // 버건디
+  "text-[#1e6f43]", // 포레스트 그린
+  "text-[#704b30]", // 브라운
+  "text-[#4b3869]", // 퍼플
+  "text-[#0e6b7c]", // 틸
+  "text-[#b84a00]", // 번트 오렌지
+  "text-[#a02050]", // 딥 핑크
 ];
 
-function userColor(name: string) {
+function getMemberColor(name: string, members: string[]) {
+  const idx = members.indexOf(name);
+  if (idx !== -1) return USER_COLORS[idx % USER_COLORS.length];
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
   return USER_COLORS[Math.abs(hash) % USER_COLORS.length];
@@ -248,7 +256,7 @@ export function ChatModal({
               <div key={msg.id} className="group flex items-start justify-between gap-1 leading-relaxed break-words [overflow-wrap:anywhere]">
                 <div className="min-w-0 flex-1">
                   <span className="text-gray-400 mr-1">[{formatTime(msg.created_at)}]</span>
-                  <strong className={`${userColor(msg.user_name)} mr-1`}>{msg.user_name}:</strong>
+                  <strong className={`${getMemberColor(msg.user_name, members)} mr-1`}>{msg.user_name}:</strong>
                   {msg.reply_to_user && (
                     <span className="text-[11px] text-gray-500 mr-1">
                       (↩ {msg.reply_to_user}: {msg.reply_to_preview})
