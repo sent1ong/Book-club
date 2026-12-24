@@ -44,6 +44,7 @@ import { PetNameplate } from "./pets/Nameplate";
 import { PetDiary, PetPopup } from "./pets/PetDiary";
 import { useSecretNote } from "./pets/useSecretNote";
 import { BookshelfModal, makeWorkKey } from "./bookshelf/BookshelfModal";
+import { ChatModal } from "./components/ChatModal";
 import { isPetNight, NIGHT_LINES } from "./pets/secrets";
 import { petMemory } from "./pets/memoryCache";
 import { cachedPet, loadPetSnapshot, loadPetGenerations, type PetSnapshot } from "./pets/petData";
@@ -399,6 +400,44 @@ function BookClubContent() {
   const planOpenLock = React.useRef(false);
   useEffect(() => { setSourcePlan(null); setPlanUnconfirmed(false); planOpenLock.current = false; }, [groupName]);
   const [showAllPlans, setShowAllPlans] = useState(false);
+  
+  const [chatOpen, setChatOpen] = useState(false);
+const [hasUnreadChat, setHasUnreadChat] = useState(false);
+
+// 기본값은 true(ON). localStorage에 저장된 값이 있을 때만 그 값을 불러옴
+const [chatNotifyEnabled, setChatNotifyEnabled] = useState(() => {
+  if (typeof window === "undefined") return true;
+  try {
+    const saved = localStorage.getItem(`bc98:chat-notify:${groupName}`);
+    return saved === null ? true : saved === "true";
+  } catch {
+    return true;
+  }
+});
+
+// 그룹이 바뀔 때도 해당 그룹의 저장된 설정을 다시 불러옴
+useEffect(() => {
+  try {
+    const saved = localStorage.getItem(`bc98:chat-notify:${groupName}`);
+    setChatNotifyEnabled(saved === null ? true : saved === "true");
+  } catch {
+    setChatNotifyEnabled(true);
+  }
+}, [groupName]);
+
+// 토글할 때 state와 localStorage를 동시에 업데이트 (기존 전체 알림 설정은 건드리지 않음)
+const handleToggleChatNotify = () => {
+  setChatNotifyEnabled((prev) => {
+    const next = !prev;
+    try {
+      localStorage.setItem(`bc98:chat-notify:${groupName}`, String(next));
+    } catch {}
+    return next;
+  });
+};
+
+const isChatNotifyActive = chatNotifyEnabled; // 기존 전체 알림 state가 있다면 `globalNotifyEnabled && chatNotifyEnabled`로 연결
+  
   const [plansFetching, setPlansFetching] = useState(false);
   const [plansError, setPlansError] = useState("");
   const [reviewsFetching, setReviewsFetching] = useState(false);
@@ -6570,6 +6609,28 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
         </div>
       )}
 
+      {/* 🔥 실시간 독서 불판 (CHAT.exe) */}
+      {chatOpen && (
+        <ChatModal
+          group={groupName}
+          apiPath="/api/community" // 실제 route.ts URL 경로에 맞추기
+          members={userList.filter((u) => u !== "전체")}
+          defaultUser={selectedUser}
+          chatNotifyEnabled={chatNotifyEnabled}
+          onToggleChatNotify={handleToggleChatNotify}
+          onReadLatest={(latestId) => {
+            try {
+              localStorage.setItem(
+                `bc98:chat-last-read:${groupName}`,
+                String(latestId),
+              );
+            } catch {}
+            setHasUnreadChat(false);
+          }}
+          close={() => setChatOpen(false)}
+        />
+      )}
+      
       {/* 5. 나머지 신규 기능 플레이스홀더 창 */}
       {openWindow &&
         ![
