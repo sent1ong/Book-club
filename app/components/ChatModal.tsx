@@ -21,14 +21,8 @@ const QUICK_EMOJIS = [
 ];
 
 const USER_COLORS = [
-  "text-[#000080]", // 네이비
-  "text-[#9f3038]", // 버건디
-  "text-[#1e6f43]", // 포레스트 그린
-  "text-[#704b30]", // 브라운
-  "text-[#4b3869]", // 퍼플
-  "text-[#0e6b7c]", // 틸
-  "text-[#b84a00]", // 번트 오렌지
-  "text-[#a02050]", // 딥 핑크
+  "text-[#000080]", "text-[#9f3038]", "text-[#1e6f43]", "text-[#704b30]",
+  "text-[#4b3869]", "text-[#0e6b7c]", "text-[#b84a00]", "text-[#a02050]",
 ];
 
 function getMemberColor(name: string, members: string[]) {
@@ -109,7 +103,7 @@ export function ChatModal({
   const isNearBottom = () => {
     const el = listRef.current;
     if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   };
 
   const scrollToBottom = (force = false) => {
@@ -178,7 +172,7 @@ export function ChatModal({
           return items;
         });
 
-        if (newLatestId > 0) lastMsgIdRef.current = newLatestId;
+        if (newLatestId > 0) lastMsgIdRef.current = Math.max(lastMsgIdRef.current, newLatestId);
 
         if (!activeQuery && authorFilter === "전체" && newLatestId > 0 && onReadLatest) {
           onReadLatest(newLatestId);
@@ -197,9 +191,25 @@ export function ChatModal({
     }
   };
 
-  // 초기 메시지 로드 + 검색/필터 변경 시 재조회
+  // 초기 로드 + 안전망 백그라운드 동기화 (WebSocket 끊김 대비)
   useEffect(() => {
     void fetchMessages({ scrollBottom: true });
+
+    const syncSilent = () => {
+      if (document.visibilityState === "visible" && !activeQuery && authorFilter === "전체") {
+        void fetchMessages({ silent: true });
+      }
+    };
+
+    const timer = setInterval(syncSilent, 4000);
+    window.addEventListener("focus", syncSilent);
+    document.addEventListener("visibilitychange", syncSilent);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", syncSilent);
+      document.removeEventListener("visibilitychange", syncSilent);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, activeQuery, authorFilter]);
 
@@ -254,7 +264,6 @@ export function ChatModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group]);
 
-  // 실시간 "입력 중..." 상태 브로드캐스트 (Presence)
   const updateTypingPresence = (isTyping: boolean) => {
     const ch = channelRef.current;
     if (!ch || !member) return;
@@ -299,7 +308,6 @@ export function ChatModal({
       if (onReadLatest) onReadLatest(created.id);
       scrollToBottom(true);
 
-      // 같은 모임 다른 사람들에게 0.1초 만에 새 메시지 전송 신호
       channelRef.current?.send({
         type: "broadcast",
         event: "new-message",
@@ -333,7 +341,6 @@ export function ChatModal({
   return (
     <PetPopup title="CHAT.exe - 불판" close={close}>
       <div className="flex flex-col gap-2 w-full max-w-lg h-[72dvh] min-h-[380px] text-xs">
-        {/* 상단 컨트롤: 알림 토글 + 검색 + 작성자 필터 */}
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
@@ -373,7 +380,6 @@ export function ChatModal({
           </select>
         </div>
 
-        {/* 채팅 로그 영역 */}
         <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto win-inset bg-white p-2 space-y-1.5">
           {hasMore && (
             <div className="text-center pb-1">
@@ -417,19 +423,10 @@ export function ChatModal({
                   )}
                 </div>
                 <span className="shrink-0 inline-flex items-center gap-1 opacity-80">
-                  <button
-                    type="button"
-                    onClick={() => setReplyTo(msg)}
-                    className="text-[10px] text-blue-700 hover:underline"
-                  >
+                  <button type="button" onClick={() => setReplyTo(msg)} className="text-[10px] text-blue-700 hover:underline">
                     답장
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMessage(msg)}
-                    className="text-[10px] text-gray-500 hover:text-red-700"
-                    title="삭제"
-                  >
+                  <button type="button" onClick={() => deleteMessage(msg)} className="text-[10px] text-gray-500 hover:text-red-700" title="삭제">
                     ×
                   </button>
                 </span>
@@ -438,7 +435,6 @@ export function ChatModal({
           })}
         </div>
 
-        {/* 실시간 입력 중 표시 */}
         {typingUsers.length > 0 && (
           <p className="text-[11px] text-gray-600 italic px-0.5 leading-none">
             ✍️ {typingUsers.join(", ")}님이 입력 중...
@@ -447,7 +443,6 @@ export function ChatModal({
 
         {error && <p role="alert" className="text-red-700">{error}</p>}
 
-        {/* 하단 입력 영역 */}
         <div className="relative space-y-1">
           {showEmoji && (
             <div className="absolute bottom-full left-0 mb-1 z-50 win-outset bg-[#c0c0c0] p-1 grid grid-cols-8 gap-0.5">
