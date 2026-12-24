@@ -86,6 +86,24 @@ export function ChatModal({
 
   const listRef = useRef<HTMLDivElement>(null);
   const lastTypingPingRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const lastMsgIdRef = useRef(0);
+
+  const isNearBottom = () => {
+    const el = listRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+  };
+
+  const scrollToBottom = (force = false) => {
+    requestAnimationFrame(() => {
+      const el = listRef.current;
+      if (!el) return;
+      if (force || isNearBottom()) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+  };
 
   const callApi = async (payload: Record<string, unknown>) => {
     const res = await fetch(apiPath, {
@@ -104,11 +122,11 @@ export function ChatModal({
     return json.data;
   };
 
-  // 내가 입력 중임을 서버에 알림 (2.5초에 한 번만 전송)
+  // 내가 입력 중임을 서버에 알림 (3초에 한 번만 전송)
   const notifyTyping = (isTyping: boolean) => {
     if (!member) return;
     const now = Date.now();
-    if (isTyping && now - lastTypingPingRef.current < 2500) return;
+    if (isTyping && now - lastTypingPingRef.current < 3000) return;
     lastTypingPingRef.current = now;
     fetch(apiPath, {
       method: "POST",
@@ -123,9 +141,13 @@ export function ChatModal({
     }).catch(() => {});
   };
 
-  const fetchMessages = async (opts?: { beforeId?: number; scrollBottom?: boolean }) => {
-    setLoading(true);
-    setError("");
+  const fetchMessages = async (opts?: { beforeId?: number; scrollBottom?: boolean; silent?: boolean }) => {
+    if (opts?.silent && inFlightRef.current) return;
+    inFlightRef.current = true;
+    if (!opts?.silent) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await callApi({
         action: "read",
@@ -135,30 +157,54 @@ export function ChatModal({
       });
       const items: ChatMessage[] = data.items || [];
       setHasMore(Boolean(data.has_more));
+
       if (Array.isArray(data.typing_users)) {
-        setTypingUsers(data.typing_users.filter((name: string) => name !== member));
+        const nextTyping = data.typing_users.filter((name: string) => name !== member);
+        setTypingUsers((prev) =>
+          prev.length === nextTyping.length && prev.every((v, i) => v === nextTyping[i])
+            ? prev
+            : nextTyping,
+        );
       }
+
       if (opts?.beforeId) {
         setMessages((prev) => {
           const existingIds = new Set(prev.map((m) => m.id));
           const uniqueOlder = items.filter((m) => !existingIds.has(m.id));
-          return [...uniqueOlder, ...prev];
+          return uniqueOlder.length ? [...uniqueOlder, ...prev] : prev;
         });
       } else {
-        setMessages(items);
-        if (!activeQuery && authorFilter === "전체" && items.length > 0 && onReadLatest) {
-          onReadLatest(items[items.length - 1].id);
+        const newLatestId = items.length > 0 ? items[items.length - 1].id : 0;
+        const hasNewMessage = newLatestId > lastMsgIdRef.current;
+
+        setMessages((prev) => {
+          if (
+            prev.length === items.length &&
+            prev.length > 0 &&
+            prev[0].id === items[0].id &&
+            prev[prev.length - 1].id === items[items.length - 1].id
+          ) {
+            return prev; // 변경 없으면 리렌더링 생략 (렉 방지 핵심)
+          }
+          return items;
+        });
+
+        if (newLatestId > 0) lastMsgIdRef.current = newLatestId;
+
+        if (!activeQuery && authorFilter === "전체" && newLatestId > 0 && onReadLatest) {
+          onReadLatest(newLatestId);
         }
         if (opts?.scrollBottom) {
-          requestAnimationFrame(() => {
-            if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-          });
+          scrollToBottom(true);
+        } else if (hasNewMessage) {
+          scrollToBottom(false);
         }
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (!opts?.silent) setError((e as Error).message);
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (!opts?.silent) setLoading(false);
     }
   };
 
@@ -166,9 +212,9 @@ export function ChatModal({
     void fetchMessages({ scrollBottom: true });
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && !activeQuery && authorFilter === "전체") {
-        void fetchMessages();
+        void fetchMessages({ silent: true });
       }
-    }, 3000);
+    }, 5000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, activeQuery, authorFilter, member]);
@@ -187,6 +233,7 @@ export function ChatModal({
         is_spoiler: isSpoiler,
         reply_to_id: replyTo?.id,
       });
+      lastMsgIdRef.current = Math.max(lastMsgIdRef.current, created.id);
       setMessages((prev) =>
         prev.some((item) => item.id === created.id) ? prev : [...prev, created],
       );
@@ -196,9 +243,7 @@ export function ChatModal({
       setShowEmoji(false);
       notifyTyping(false);
       if (onReadLatest) onReadLatest(created.id);
-      requestAnimationFrame(() => {
-        if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-      });
+      scrollToBottom(true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
