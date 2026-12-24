@@ -1,3 +1,11 @@
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   if (!event.data) return;
 
@@ -12,7 +20,6 @@ self.addEventListener("push", (event) => {
   const rawBody = payload.body || "모임에 새로운 독서 기록이 올라왔습니다.";
   const targetUrl = payload.url || "/";
 
-  // 불판 채팅 알림인지 자동 판별
   const isChat =
     payload.type === "chat" ||
     rawTitle.includes("불판") ||
@@ -29,8 +36,7 @@ self.addEventListener("push", (event) => {
         const prevCount = existing[0]?.data?.count || 0;
         const count = prevCount + 1;
 
-        const title =
-          count > 1 ? `🔥 불판 새 메시지 ${count}개` : rawTitle;
+        const title = count > 1 ? `🔥 불판 새 메시지 ${count}개` : rawTitle;
 
         await self.registration.showNotification(title, {
           body: rawBody,
@@ -43,7 +49,6 @@ self.addEventListener("push", (event) => {
         return;
       }
 
-      // 리뷰·댓글 등 일반 알림은 기존처럼 개별 표시
       await self.registration.showNotification(rawTitle, {
         body: rawBody,
         icon: "/icons/icon-192x192.png",
