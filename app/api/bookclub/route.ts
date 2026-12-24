@@ -287,7 +287,7 @@ export async function POST(request: NextRequest) {
         // 전송 즉시 입력 중 상태 해제
         typingState.get(group)?.delete(userName);
 
-        await sendNewChatPush(group, {
+        void sendNewChatPush(group, {
           userName,
           content,
           isSpoiler,
