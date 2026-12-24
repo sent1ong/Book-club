@@ -84,7 +84,13 @@ export function ChatModal({
       body: JSON.stringify({ group, kind: "chat", ...payload }),
     });
     const json = await res.json();
-    if (!res.ok || json.error) throw new Error(json.error || "요청에 실패했습니다.");
+    if (!res.ok || json.error) {
+      const msg =
+        typeof json.error === "string"
+          ? json.error
+          : json.error?.message || JSON.stringify(json.error) || "요청에 실패했습니다.";
+      throw new Error(msg);
+    }
     return json.data;
   };
 
