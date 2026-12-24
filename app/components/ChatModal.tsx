@@ -69,6 +69,7 @@ export function ChatModal({
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
 
   const [searchInput, setSearchInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
@@ -84,6 +85,7 @@ export function ChatModal({
   const [sending, setSending] = useState(false);
 
   const listRef = useRef<HTMLDivElement>(null);
+  const lastTypingPingRef = useRef(0);
 
   const callApi = async (payload: Record<string, unknown>) => {
     const res = await fetch(apiPath, {
@@ -102,6 +104,25 @@ export function ChatModal({
     return json.data;
   };
 
+  // 내가 입력 중임을 서버에 알림 (2.5초에 한 번만 전송)
+  const notifyTyping = (isTyping: boolean) => {
+    if (!member) return;
+    const now = Date.now();
+    if (isTyping && now - lastTypingPingRef.current < 2500) return;
+    lastTypingPingRef.current = now;
+    fetch(apiPath, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        group,
+        kind: "chat",
+        action: "typing",
+        user_name: member,
+        is_typing: isTyping,
+      }),
+    }).catch(() => {});
+  };
+
   const fetchMessages = async (opts?: { beforeId?: number; scrollBottom?: boolean }) => {
     setLoading(true);
     setError("");
@@ -114,8 +135,15 @@ export function ChatModal({
       });
       const items: ChatMessage[] = data.items || [];
       setHasMore(Boolean(data.has_more));
+      if (Array.isArray(data.typing_users)) {
+        setTypingUsers(data.typing_users.filter((name: string) => name !== member));
+      }
       if (opts?.beforeId) {
-        setMessages((prev) => [...items, ...prev]);
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const uniqueOlder = items.filter((m) => !existingIds.has(m.id));
+          return [...uniqueOlder, ...prev];
+        });
       } else {
         setMessages(items);
         if (!activeQuery && authorFilter === "전체" && items.length > 0 && onReadLatest) {
@@ -140,10 +168,10 @@ export function ChatModal({
       if (document.visibilityState === "visible" && !activeQuery && authorFilter === "전체") {
         void fetchMessages();
       }
-    }, 5000);
+    }, 3000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group, activeQuery, authorFilter]);
+  }, [group, activeQuery, authorFilter, member]);
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,11 +187,14 @@ export function ChatModal({
         is_spoiler: isSpoiler,
         reply_to_id: replyTo?.id,
       });
-      setMessages((prev) => [...prev, created]);
+      setMessages((prev) =>
+        prev.some((item) => item.id === created.id) ? prev : [...prev, created],
+      );
       setContent("");
       setIsSpoiler(false);
       setReplyTo(null);
       setShowEmoji(false);
+      notifyTyping(false);
       if (onReadLatest) onReadLatest(created.id);
       requestAnimationFrame(() => {
         if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -231,7 +262,7 @@ export function ChatModal({
           </select>
         </div>
 
-        {/* 채팅 로그 영역 (1번 한 줄 로그 스타일) */}
+        {/* 채팅 로그 영역 */}
         <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto win-inset bg-white p-2 space-y-1.5">
           {hasMore && (
             <div className="text-center pb-1">
@@ -296,6 +327,13 @@ export function ChatModal({
           })}
         </div>
 
+        {/* 입력 중 표시 */}
+        {typingUsers.length > 0 && (
+          <p className="text-[11px] text-gray-600 italic px-0.5 leading-none">
+            ✍️ {typingUsers.join(", ")}님이 입력 중...
+          </p>
+        )}
+
         {error && <p role="alert" className="text-red-700">{error}</p>}
 
         {/* 하단 입력 영역 */}
@@ -309,6 +347,7 @@ export function ChatModal({
                   onClick={() => {
                     setContent((prev) => prev + emoji);
                     setShowEmoji(false);
+                    notifyTyping(true);
                   }}
                   className="win-btn w-7 h-7 flex items-center justify-center text-sm"
                 >
@@ -356,7 +395,11 @@ export function ChatModal({
             <input
               type="text"
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setContent(val);
+                notifyTyping(val.trim().length > 0);
+              }}
               placeholder="불판에 한마디 남기기..."
               className="win-inset bg-white px-2 py-1 flex-1 min-w-0 text-base sm:text-xs"
             />
