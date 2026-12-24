@@ -3798,9 +3798,34 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 >
                   ✉️ 예고장
                 </button>
+
                 <SharedShelfHub key={`shelf:${groupName}`} group={groupName} member={selectedUser}
                   ready={reviewsRequest.current > 0 && !reviewsFetching && !reviewsError}
                   blocked={!!openWindow || !!receiptData || !!randomBook || !!planCelebration || diaryOpen || idOpenFor !== null || showAllPlans || startMenuOpen || loading || editingId !== null || !!commentForm.content.trim() || !!formData.title.trim() || !!formData.review.trim()} />
+                {/* 🔥 실시간 독서 불판 (CHAT.exe) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChatOpen(true);
+                    setHasUnreadChat(false);
+                  }}
+                  aria-haspopup="dialog"
+                  className={`relative px-2 py-0.5 text-xs win-btn shrink-0 whitespace-nowrap font-bold ${
+                    chatOpen ? "win-inset bc-selected" : ""
+                  }`}
+                >
+                  🔥 불판
+                  {hasUnreadChat && isChatNotifyActive && (
+                    <span
+                      aria-label="읽지 않은 불판 채팅 알림 있음"
+                      className="absolute -top-2 -right-2 z-20 text-[13px] leading-none pointer-events-none drop-shadow-sm origin-top"
+                    >
+                      <span className="inline-block mailbox-bell-ring">
+                        🔔
+                      </span>
+                    </span>
+                  )}
+                </button>
               </div>
             </div>
 
