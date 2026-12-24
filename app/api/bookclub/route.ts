@@ -234,7 +234,9 @@ export async function POST(request: NextRequest) {
           .select("id, user_name, content, reply_to_id, reply_to_user, reply_to_preview, is_spoiler, created_at")
           .single();
 
-        if (result.error) throw new ApiError("메시지를 보내지 못했습니다.", 503);
+        if (result.error) {
+  throw new ApiError(`메시지를 보내지 못했습니다. (${result.error.message})`, 503);
+}
         return ok(result.data);
       }
 
