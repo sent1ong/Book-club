@@ -3798,7 +3798,10 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 })}
               </div>
 
-              <div className="flex flex-nowrap overflow-x-auto items-center gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pb-1" aria-label="작품 필터 및 공동보관">
+              <div
+                className="flex flex-nowrap overflow-x-auto items-center gap-0.5 sm:gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pb-1"
+                aria-label="작품 필터 및 공동보관"
+              >
                 <button
                   type="button"
                   onClick={() =>
@@ -3807,7 +3810,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     )
                   }
                   aria-pressed={filterType === "favorite"}
-                  className={`px-2 py-0.5 text-xs win-btn ${
+                  className={`px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs win-btn ${
                     filterType === "favorite"
                       ? "win-inset bc-selected"
                       : ""
@@ -3821,7 +3824,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     setFilterType(filterType === "revisit" ? "all" : "revisit")
                   }
                   aria-pressed={filterType === "revisit"}
-                  className={`px-2 py-0.5 text-xs win-btn ${
+                  className={`px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs win-btn ${
                     filterType === "revisit"
                       ? "win-inset bc-selected"
                       : ""
@@ -3833,7 +3836,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 <button
                   type="button"
                   onClick={() => setShowAllPlans(true)}
-                  className="px-2 py-0.5 text-xs win-btn"
+                  className="px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs win-btn"
                 >
                   ✉️ 예고장
                 </button>
@@ -3849,7 +3852,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                     setHasUnreadChat(false);
                   }}
                   aria-haspopup="dialog"
-                  className={`relative px-2 py-0.5 text-xs win-btn shrink-0 whitespace-nowrap font-bold ${
+                  className={`relative px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs win-btn shrink-0 whitespace-nowrap font-bold ${
                     chatOpen ? "win-inset bc-selected" : ""
                   }`}
                 >
@@ -3867,7 +3870,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                 </button>
               </div>
             </div>
-
+              
             {/* 회원 선택 및 모임원 기능 */}
             <div className="py-1 border-t border-gray-400 flex flex-col gap-2 w-full min-w-0">
               {/* 첫 번째 줄: 회원 선택 */}
