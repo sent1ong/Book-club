@@ -8,15 +8,50 @@ self.addEventListener("push", (event) => {
     payload = { title: "Book Club 98", body: event.data.text() };
   }
 
-  const title = payload.title || "📚 새 리뷰가 등록됐어요!";
-  const options = {
-    body: payload.body || "모임에 새로운 독서 기록이 올라왔습니다.",
-    icon: "/icons/icon-192x192.png",
-    badge: "/icons/icon-192x192.png",
-    data: { url: payload.url || "/" },
-  };
+  const rawTitle = payload.title || "📚 새 리뷰가 등록됐어요!";
+  const rawBody = payload.body || "모임에 새로운 독서 기록이 올라왔습니다.";
+  const targetUrl = payload.url || "/";
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  // 불판 채팅 알림인지 자동 판별
+  const isChat =
+    payload.type === "chat" ||
+    rawTitle.includes("불판") ||
+    (typeof payload.tag === "string" && payload.tag.startsWith("chat"));
+
+  event.waitUntil(
+    (async () => {
+      if (isChat) {
+        const tag = payload.group
+          ? `bookclub-chat-${payload.group}`
+          : "bookclub-chat";
+
+        const existing = await self.registration.getNotifications({ tag });
+        const prevCount = existing[0]?.data?.count || 0;
+        const count = prevCount + 1;
+
+        const title =
+          count > 1 ? `🔥 불판 새 메시지 ${count}개` : rawTitle;
+
+        await self.registration.showNotification(title, {
+          body: rawBody,
+          icon: "/icons/icon-192x192.png",
+          badge: "/icons/icon-192x192.png",
+          tag,
+          renotify: true,
+          data: { url: targetUrl, count },
+        });
+        return;
+      }
+
+      // 리뷰·댓글 등 일반 알림은 기존처럼 개별 표시
+      await self.registration.showNotification(rawTitle, {
+        body: rawBody,
+        icon: "/icons/icon-192x192.png",
+        badge: "/icons/icon-192x192.png",
+        data: { url: targetUrl },
+      });
+    })()
+  );
 });
 
 self.addEventListener("notificationclick", (event) => {
