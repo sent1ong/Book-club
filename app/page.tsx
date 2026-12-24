@@ -3856,7 +3856,7 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
               </div>
 
               <div
-                className="flex flex-nowrap overflow-x-auto items-center gap-0.5 sm:gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pb-1"
+                className="flex flex-nowrap overflow-x-auto items-center gap-0.5 sm:gap-1 w-full min-w-0 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:font-bold pt-2.5 pb-1 pr-2"
                 aria-label="작품 필터 및 공동보관"
               >
                 <button
@@ -3926,7 +3926,6 @@ const getReadCount = (name: string, targetYear: number = goalsYear) => {
                   )}
                 </button>
               </div>
-            </div>
               
             {/* 회원 선택 및 모임원 기능 */}
             <div className="py-1 border-t border-gray-400 flex flex-col gap-2 w-full min-w-0">
