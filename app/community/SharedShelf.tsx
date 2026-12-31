@@ -105,7 +105,7 @@ function ShelfEditor({ group, initialMember, close }: { group: string; initialMe
           <label className="block">모임원<select aria-label="공동보관함 모임원" className="block win-inset bg-white w-full p-2 mt-1" value={member} disabled={busy || saving} onChange={e => { setMember(e.target.value); setNotice(""); }} required><option value="">본인 이름 선택</option>{data.members.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
           <label className="block">{SHELF_UI.item}<select aria-label={SHELF_UI.item} className="block win-inset bg-white w-full p-2 mt-1" value={book} disabled={busy || saving || !!readError || !member} onChange={e => setBook(e.target.value)} required><option value="">{SHELF_UI.choose}</option>{data.candidates.map(row => <option key={row.id} value={row.id}>{row.title} · {row.author}{(candidateLabels.get(JSON.stringify([row.title, row.author])) || 0) > 1 ? ` · #${row.id}` : ""}</option>)}</select></label>
           {!busy && !readError && member && !data.candidates.length && <p role="status">선택 가능한 작품이 없습니다. 해당 운영 연도의 리뷰와 중도하차 여부를 확인해 주세요.</p>}
-          <label className="block">선정 이유 · {Array.from(reason.trim()).length}/200<textarea className="win-inset bg-white w-full p-2 mt-1 text-base sm:text-xs placeholder:text-gray-400" placeholder="12/30일까지 올해의 대표 작품을 골라 주세요." rows={3} value={reason} disabled={busy || saving} onChange={e => setReason(e.target.value)} required /></label>
+          <label className="block">선정 이유 · {Array.from(reason.trim()).length}/200<textarea className="win-inset bg-white w-full p-2 mt-1 text-base sm:text-xs placeholder:text-gray-400" placeholder="12/31일까지 올해의 대표 작품을 골라 주세요." rows={3} value={reason} disabled={busy || saving} onChange={e => setReason(e.target.value)} required /></label>
           <button className="win-btn px-3 py-2" disabled={!valid || busy || saving}>{saving ? "저장 중…" : version ? "선정 변경하기" : "작품 등록"}</button>
         </form> : <p className="font-bold">이 연도의 공동보관함은 열람 전용이에요.</p>}
       </>}
@@ -140,7 +140,7 @@ export function SharedShelfHub({ group, member, ready, blocked }: { group: strin
   const dismiss = () => { setIntro(null); autoModal.release(token.current); };
   return <>
     <button type="button" className="win-btn shrink-0 whitespace-nowrap px-2 py-0.5 text-xs" onClick={() => setOpen(true)}>{SHELF_UI.button}</button>
-    {intro !== null && <PetPopup title={`🗃️ ${intro} 공동보관함`} close={dismiss}><p className="leading-6">우리 모임이 올해 남기고 싶은 작품을 하나씩 모아요!</p><p className="my-3 leading-6">한 사람당 한 작품만 고를 수 있고, 12월 30일까지 언제든 변경할 수 있어요.</p><div className="flex flex-wrap gap-2"><button className="win-btn px-3 py-2" onClick={() => { dismiss(); setOpen(true); }}>공동보관함 구경하기</button><button className="win-btn px-3 py-2" onClick={dismiss}>나중에</button></div></PetPopup>}
+    {intro !== null && <PetPopup title={`🗃️ ${intro} 공동보관함`} close={dismiss}><p className="leading-6">우리 모임이 올해 남기고 싶은 작품을 하나씩 모아요!</p><p className="my-3 leading-6">한 사람당 한 작품만 고를 수 있고, 12월 31일까지 언제든 변경할 수 있어요.</p><div className="flex flex-wrap gap-2"><button className="win-btn px-3 py-2" onClick={() => { dismiss(); setOpen(true); }}>공동보관함 구경하기</button><button className="win-btn px-3 py-2" onClick={dismiss}>나중에</button></div></PetPopup>}
     {open && <ShelfEditor group={group} initialMember={member} close={() => setOpen(false)} />}
   </>;
 }
